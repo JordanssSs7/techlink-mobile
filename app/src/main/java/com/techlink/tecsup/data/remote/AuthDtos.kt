@@ -24,4 +24,4 @@ data class LoginResponse(val token: String, val expiraEnSegundos: Long = 0, val 
 
 // Los errores del servidor llegan como {"status":400,"error":"mensaje"}.
 @Serializable
-data class ErrorApi(val error: String? = null)
+data class ErrorApi(val error: String? = null, val message: String? = null)

@@ -1,9 +1,16 @@
 package com.techlink.tecsup
 
 import android.app.Application
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.techlink.tecsup.data.local.SesionStore
 import com.techlink.tecsup.data.remote.ApiFactory
 import com.techlink.tecsup.data.repository.AuthRepository
+import com.techlink.tecsup.data.repository.MentoresRepository
+import com.techlink.tecsup.data.repository.PerfilRepository
+import com.techlink.tecsup.data.repository.SesionesRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,15 +23,21 @@ class AppContainer(app: Application) {
 
     // El token en memoria, para que el interceptor lo lea sin esperar al disco.
     @Volatile private var token: String? = null
-    val api = ApiFactory.crear { token }
-    val auth = AuthRepository(api, almacen)
+    private val conexion = ApiFactory.crear({ token }, { alcance.launch { almacen.borrar() } })
+
+    val cliente = conexion.cliente
+    val auth = AuthRepository(conexion.api, almacen)
+    val perfil = PerfilRepository(conexion.api)
+    val mentores = MentoresRepository(conexion.api)
+    val sesiones = SesionesRepository(conexion.api)
 
     init {
         alcance.launch { almacen.sesion.collect { token = it?.token } }
     }
 }
 
-class TechLinkApp : Application() {
+// Las fotos de perfil se piden con el mismo cliente que lleva el token de la sesión.
+class TechLinkApp : Application(), SingletonImageLoader.Factory {
     lateinit var contenedor: AppContainer
         private set
 
@@ -32,4 +45,9 @@ class TechLinkApp : Application() {
         super.onCreate()
         contenedor = AppContainer(this)
     }
+
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader.Builder(context)
+            .components { add(OkHttpNetworkFetcherFactory(callFactory = { contenedor.cliente })) }
+            .build()
 }
