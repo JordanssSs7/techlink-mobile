@@ -49,8 +49,8 @@ interface TechLinkApi {
         @Query("calificacionMinima") calificacionMinima: Double? = null,
     ): BusquedaMentoresDto
 
-    @POST("api/agente/recomendaciones")
-    suspend fun recomendar(@Body datos: RecomendacionRequest): RecomendacionDto
+    @POST("api/agente/chat")
+    suspend fun chatAgente(@Body datos: ChatAgenteRequest): ChatAgenteDto
 
     // HU-34: perfil público del mentor
     @GET("api/mentores/{id}/perfil-publico")

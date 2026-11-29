@@ -94,9 +94,6 @@ data class MentorPerfilDto(
 data class HorarioDto(val diaSemana: Int, val horaInicio: String, val horaFin: String)
 
 @Serializable
-data class RecomendacionRequest(val cursos: List<Int>, val horarios: List<HorarioDto>, val nota: String? = null)
-
-@Serializable
 data class MentorRecomendadoDto(
     val idMentor: Int,
     val nombres: String,
@@ -178,4 +175,18 @@ data class PendienteCalificacionDto(
     val horaFin: String,
     val curso: String? = null,
     val contraparte: String = "",
+)
+
+// ---------- Chat con LlamaLink, el agente de IA (HU-33) ----------
+@Serializable
+data class MensajeAgenteDto(val rol: String, val texto: String) // rol: "usuario" o "agente"
+
+@Serializable
+data class ChatAgenteRequest(val mensajes: List<MensajeAgenteDto>)
+
+@Serializable
+data class ChatAgenteDto(
+    val respuesta: String = "",
+    val generadoConIa: Boolean = false,
+    val recomendacion: RecomendacionDto? = null,
 )
