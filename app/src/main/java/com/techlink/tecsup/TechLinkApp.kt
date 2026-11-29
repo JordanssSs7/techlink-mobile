@@ -8,7 +8,11 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.techlink.tecsup.data.local.SesionStore
 import com.techlink.tecsup.data.remote.ApiFactory
 import com.techlink.tecsup.data.repository.AuthRepository
+import com.techlink.tecsup.data.repository.CharlasRepository
+import com.techlink.tecsup.data.repository.ForoRepository
 import com.techlink.tecsup.data.repository.MentoresRepository
+import com.techlink.tecsup.data.repository.MetasRepository
+import com.techlink.tecsup.data.repository.RecursosRepository
 import com.techlink.tecsup.data.repository.PerfilRepository
 import com.techlink.tecsup.data.repository.SesionesRepository
 import kotlinx.coroutines.CoroutineScope
@@ -30,6 +34,10 @@ class AppContainer(app: Application) {
     val perfil = PerfilRepository(conexion.api)
     val mentores = MentoresRepository(conexion.api)
     val sesiones = SesionesRepository(conexion.api)
+    val metas = MetasRepository(conexion.api)
+    val charlas = CharlasRepository(conexion.api)
+    val foro = ForoRepository(conexion.api)
+    val recursos = RecursosRepository(conexion.api, conexion.cliente, java.io.File(app.cacheDir, "recursos"))
 
     init {
         alcance.launch { almacen.sesion.collect { token = it?.token } }

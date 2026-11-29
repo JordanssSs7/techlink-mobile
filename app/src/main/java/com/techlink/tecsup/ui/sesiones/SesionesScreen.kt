@@ -61,6 +61,7 @@ fun SesionesScreen(
     viewModel: SesionesViewModel,
     esMentor: Boolean,
     onReprogramar: (idMentor: Int, idSesion: Int) -> Unit,
+    onRecursos: (idSesion: Int) -> Unit,
 ) {
     val estado by viewModel.estado.collectAsState()
 
@@ -88,7 +89,7 @@ fun SesionesScreen(
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        items(l.datos, key = { it.id }) { s -> TarjetaSesion(s, esMentor, estado.ocupado, viewModel, onReprogramar) }
+                        items(l.datos, key = { it.id }) { s -> TarjetaSesion(s, esMentor, estado.ocupado, viewModel, onReprogramar, onRecursos) }
                     }
                 }
             }
@@ -120,6 +121,7 @@ private fun TarjetaSesion(
     ocupado: Boolean,
     viewModel: SesionesViewModel,
     onReprogramar: (Int, Int) -> Unit,
+    onRecursos: (Int) -> Unit,
 ) {
     val abrir = LocalUriHandler.current
     Tarjeta {
@@ -156,6 +158,9 @@ private fun TarjetaSesion(
             }
             if (!esMentor && s.puedeModificar) {
                 BotonBorde("Cancelar", { viewModel.pedirCancelar(s) }, habilitado = !ocupado, peligro = true)
+            }
+            if (!esMentor && s.recursos > 0) {
+                BotonBorde("Recursos (${s.recursos})", { onRecursos(s.id) })
             }
             if (!esMentor && s.puedeCalificar) {
                 BotonBorde("Calificar", { viewModel.pedirCalificar(s) }, habilitado = !ocupado)
