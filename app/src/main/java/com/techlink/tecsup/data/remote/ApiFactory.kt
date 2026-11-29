@@ -10,16 +10,22 @@ import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import java.util.concurrent.TimeUnit
 
+/** El cliente HTTP (también lo usa la carga de fotos) y la API de Retrofit que sale de él. */
+class Conexion(val cliente: OkHttpClient, val api: TechLinkApi)
+
 // Arma el cliente de Retrofit. El token de la sesión se agrega solo a cada petición (como authFetch en la web).
 object ApiFactory {
     val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
-    fun crear(token: () -> String?): TechLinkApi {
+    fun crear(token: () -> String?, alExpirar: () -> Unit = {}): Conexion {
         val autenticacion = Interceptor { cadena ->
             val peticion = cadena.request().newBuilder().apply {
                 token()?.let { header("Authorization", "Bearer $it") }
             }.build()
-            cadena.proceed(peticion)
+            val respuesta = cadena.proceed(peticion)
+            // 401 en cualquier pantalla (menos al iniciar sesión): el token ya no sirve, hay que entrar de nuevo.
+            if (respuesta.code == 401 && !peticion.url.encodedPath.startsWith("/api/auth/")) alExpirar()
+            respuesta
         }
         val cliente = OkHttpClient.Builder()
             .addInterceptor(autenticacion)
@@ -29,11 +35,12 @@ object ApiFactory {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .build()
-        return Retrofit.Builder()
+        val api = Retrofit.Builder()
             .baseUrl(BuildConfig.API_URL.trimEnd('/') + "/")
             .client(cliente)
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
             .create(TechLinkApi::class.java)
+        return Conexion(cliente, api)
     }
 }
