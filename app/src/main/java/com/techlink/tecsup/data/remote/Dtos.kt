@@ -161,6 +161,7 @@ data class SesionHistorialDto(
     val nota: String? = null,
     val puedeCalificar: Boolean = false,
     val puedeModificar: Boolean = false,
+    val recursos: Int = 0,
 )
 
 @Serializable
