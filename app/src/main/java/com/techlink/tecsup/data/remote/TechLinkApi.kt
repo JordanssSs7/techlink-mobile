@@ -86,4 +86,44 @@ interface TechLinkApi {
 
     @GET("api/sesiones/pendientes-calificacion")
     suspend fun pendientesDeCalificar(): List<PendienteCalificacionDto>
+
+    // HU-40: metas semanales
+    @GET("api/metas")
+    suspend fun metas(): MetasDto
+
+    @PATCH("api/metas/{id}")
+    suspend fun marcarMeta(@Path("id") id: Int, @Body datos: MarcarMetaRequest): MetaActualizadaDto
+
+    // HU-41: charlas virtuales
+    @GET("api/charlas/recomendadas")
+    suspend fun charlasRecomendadas(): CharlasDto
+
+    @GET("api/charlas/mias")
+    suspend fun misCharlas(): List<CharlaDto>
+
+    @POST("api/charlas/{id}/inscripcion")
+    suspend fun inscribirse(@Path("id") id: Int): CharlaDto
+
+    @DELETE("api/charlas/{id}/inscripcion")
+    suspend fun anularInscripcion(@Path("id") id: Int): retrofit2.Response<Unit>
+
+    // HU-43: foro de consultas
+    @GET("api/foro/consultas")
+    suspend fun consultas(@Query("cursoId") cursoId: Int? = null, @Query("q") texto: String? = null): List<ConsultaResumenDto>
+
+    @GET("api/foro/consultas/{id}")
+    suspend fun consulta(@Path("id") id: Int): ConsultaDetalleDto
+
+    @POST("api/foro/consultas")
+    suspend fun publicarConsulta(@Body datos: NuevaConsultaRequest): ConsultaDetalleDto
+
+    @POST("api/foro/consultas/{id}/respuestas")
+    suspend fun responder(@Path("id") id: Int, @Body datos: NuevaRespuestaRequest): ConsultaDetalleDto
+
+    @PATCH("api/foro/consultas/{id}/respuestas/{idRespuesta}/util")
+    suspend fun marcarUtil(@Path("id") id: Int, @Path("idRespuesta") idRespuesta: Int): ConsultaDetalleDto
+
+    // HU-44: recursos que comparte el mentor en una sesión
+    @GET("api/sesiones/{id}/recursos")
+    suspend fun recursos(@Path("id") idSesion: Int): List<RecursoDto>
 }

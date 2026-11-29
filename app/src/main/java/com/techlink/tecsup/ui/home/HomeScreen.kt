@@ -38,7 +38,17 @@ import androidx.navigation.navArgument
 import com.techlink.tecsup.data.remote.UsuarioSesion
 import com.techlink.tecsup.ui.agendar.AgendarScreen
 import com.techlink.tecsup.ui.agendar.AgendarViewModel
+import com.techlink.tecsup.ui.charlas.CharlasScreen
+import com.techlink.tecsup.ui.charlas.CharlasViewModel
 import com.techlink.tecsup.ui.common.Encabezado
+import com.techlink.tecsup.ui.foro.ForoDetalleScreen
+import com.techlink.tecsup.ui.foro.ForoDetalleViewModel
+import com.techlink.tecsup.ui.foro.ForoScreen
+import com.techlink.tecsup.ui.foro.ForoViewModel
+import com.techlink.tecsup.ui.metas.MetasScreen
+import com.techlink.tecsup.ui.metas.MetasViewModel
+import com.techlink.tecsup.ui.recursos.RecursosScreen
+import com.techlink.tecsup.ui.recursos.RecursosViewModel
 import com.techlink.tecsup.ui.common.Tarjeta
 import com.techlink.tecsup.ui.common.contenedor
 import com.techlink.tecsup.ui.common.vm
@@ -182,6 +192,7 @@ fun HomeScreen(usuario: UsuarioSesion, onCerrarSesion: () -> Unit) {
                     viewModel = vm { SesionesViewModel(app.sesiones) },
                     esMentor = esMentor,
                     onReprogramar = { idMentor, idSesion -> navegador.navigate("agendar/$idMentor?sesion=$idSesion") },
+                    onRecursos = { navegador.navigate("recursos/$it") },
                 )
             }
 
@@ -190,8 +201,31 @@ fun HomeScreen(usuario: UsuarioSesion, onCerrarSesion: () -> Unit) {
                 PerfilScreen(vm { PerfilViewModel(app.perfil) }, onCerrarSesion)
             }
 
-            // Las demás secciones se construyen con las siguientes historias de usuario.
-            listOf(Seccion.Charlas, Seccion.Calendario, Seccion.Metas, Seccion.Estadisticas, Seccion.Foro).forEach { s ->
+            // HU-40: metas semanales (del estudiante)
+            composable(Seccion.Metas.ruta) {
+                if (esMentor) Proximamente(Seccion.Metas) else MetasScreen(vm { MetasViewModel(app.metas) })
+            }
+
+            // HU-41: charlas virtuales
+            composable(Seccion.Charlas.ruta) { CharlasScreen(vm { CharlasViewModel(app.charlas) }) }
+
+            // HU-43: foro de consultas
+            composable(Seccion.Foro.ruta) {
+                ForoScreen(vm { ForoViewModel(app.foro, app.mentores) }) { navegador.navigate("foro/$it") }
+            }
+            composable("foro/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { entrada ->
+                val id = entrada.arguments?.getInt("id") ?: return@composable
+                ForoDetalleScreen(vm("consulta$id") { ForoDetalleViewModel(app.foro, id) }) { navegador.popBackStack() }
+            }
+
+            // HU-44: recursos de una sesión
+            composable("recursos/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { entrada ->
+                val id = entrada.arguments?.getInt("id") ?: return@composable
+                RecursosScreen(vm("recursos$id") { RecursosViewModel(app.recursos, id) }) { navegador.popBackStack() }
+            }
+
+            // El resto de secciones se construyen con las siguientes historias de usuario.
+            listOf(Seccion.Calendario, Seccion.Estadisticas).forEach { s ->
                 composable(s.ruta) { Proximamente(s) }
             }
         }
@@ -213,6 +247,9 @@ private fun InicioScreen(usuario: UsuarioSesion, esMentor: Boolean, irA: (Seccio
             Atajo("Buscar un mentor", "Filtra por curso y calificación.") { irA(Seccion.Mentores) }
             Atajo("LlamaLink", "Te recomiendo al mejor mentor según tus cursos y horario.") { irA(Seccion.Asistente) }
             Atajo("Mis sesiones", "Reprograma, cancela o califica tus mentorías.") { irA(Seccion.Sesiones) }
+            Atajo("Metas", "Marca tus metas de la semana y mira tu avance.") { irA(Seccion.Metas) }
+            Atajo("Charlas", "Inscríbete y agrégalas al calendario de tu celular.") { irA(Seccion.Charlas) }
+            Atajo("Foro", "Pregunta y responde por curso.") { irA(Seccion.Foro) }
         }
     }
 }
