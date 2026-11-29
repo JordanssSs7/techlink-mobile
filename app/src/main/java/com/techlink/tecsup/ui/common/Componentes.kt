@@ -201,6 +201,14 @@ fun Vacio(mensaje: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** HU-42: franja que avisa que lo que se ve es lo último guardado en el celular. */
+@Composable
+fun AvisoSinConexion(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().background(Plomo100).padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Text("Sin conexión · mostrando lo último guardado en tu celular", fontSize = 11.sp, color = Plomo600)
+    }
+}
+
 /** Foto de perfil. Si la persona no tiene foto (o aún carga), se ven sus iniciales sobre fondo negro. */
 @Composable
 fun FotoPerfil(idUsuario: Int, tieneFoto: Boolean, version: String?, nombres: String, apellidos: String, tam: Dp = 44.dp) {

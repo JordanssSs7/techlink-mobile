@@ -1,5 +1,9 @@
 package com.techlink.tecsup.ui.home
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +23,8 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,7 +42,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.techlink.tecsup.data.avisos.Avisos
 import com.techlink.tecsup.data.remote.UsuarioSesion
+import com.techlink.tecsup.ui.chat.ChatScreen
+import com.techlink.tecsup.ui.chat.ChatViewModel
 import com.techlink.tecsup.ui.agendar.AgendarScreen
 import com.techlink.tecsup.ui.agendar.AgendarViewModel
 import com.techlink.tecsup.ui.charlas.CharlasScreen
@@ -71,7 +81,7 @@ private const val RUTA_AGENDAR = "agendar/{id}?sesion={sesion}"
 
 // Pantalla principal después de iniciar sesión: barra inferior con las secciones de su rol y la navegación entre pantallas.
 @Composable
-fun HomeScreen(usuario: UsuarioSesion, onCerrarSesion: () -> Unit) {
+fun HomeScreen(usuario: UsuarioSesion, destinoInicial: String? = null, onCerrarSesion: () -> Unit) {
     val app = contenedor()
     val navegador = rememberNavController()
     val menu = menuDe(usuario.rol)
@@ -82,6 +92,21 @@ fun HomeScreen(usuario: UsuarioSesion, onCerrarSesion: () -> Unit) {
     fun ir(seccion: Seccion) = navegador.navigate(seccion.ruta) {
         popUpTo(Seccion.Inicio.ruta)
         launchSingleTop = true
+    }
+
+    // HU-39: avisos del sistema. Se pide el permiso para notificar, se escucha al servidor en vivo y se abre donde indica el aviso.
+    val contexto = LocalContext.current
+    val permisoAvisos = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 && !Avisos.puedeAvisar(contexto)) permisoAvisos.launch(Manifest.permission.POST_NOTIFICATIONS)
+        app.avisos.revisar()
+    }
+    DisposableEffect(Unit) {
+        app.eventos.iniciar()
+        onDispose { app.eventos.detener() }
+    }
+    LaunchedEffect(destinoInicial) {
+        if (destinoInicial == "sesiones") ir(Seccion.Sesiones)
     }
 
     // Las pantallas internas cuentan como parte de la sección desde la que se abrieron.
@@ -193,6 +218,7 @@ fun HomeScreen(usuario: UsuarioSesion, onCerrarSesion: () -> Unit) {
                     esMentor = esMentor,
                     onReprogramar = { idMentor, idSesion -> navegador.navigate("agendar/$idMentor?sesion=$idSesion") },
                     onRecursos = { navegador.navigate("recursos/$it") },
+                    onChat = { navegador.navigate("chat/$it") },
                 )
             }
 
@@ -216,6 +242,12 @@ fun HomeScreen(usuario: UsuarioSesion, onCerrarSesion: () -> Unit) {
             composable("foro/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { entrada ->
                 val id = entrada.arguments?.getInt("id") ?: return@composable
                 ForoDetalleScreen(vm("consulta$id") { ForoDetalleViewModel(app.foro, id) }) { navegador.popBackStack() }
+            }
+
+            // HU-37: chat de la sesión
+            composable("chat/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { entrada ->
+                val id = entrada.arguments?.getInt("id") ?: return@composable
+                ChatScreen(vm("chat$id") { ChatViewModel(app.chat, id) }) { navegador.popBackStack() }
             }
 
             // HU-44: recursos de una sesión

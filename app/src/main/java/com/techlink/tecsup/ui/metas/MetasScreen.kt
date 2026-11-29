@@ -32,6 +32,7 @@ import com.techlink.tecsup.data.remote.MetasDto
 import com.techlink.tecsup.data.remote.ProgresoDto
 import com.techlink.tecsup.data.repository.MensajeError
 import com.techlink.tecsup.data.repository.MetasRepository
+import com.techlink.tecsup.ui.common.AvisoSinConexion
 import com.techlink.tecsup.ui.common.Carga
 import com.techlink.tecsup.ui.common.CargandoCentro
 import com.techlink.tecsup.ui.common.Encabezado
@@ -48,7 +49,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class MetasUiState(val carga: Carga<MetasDto> = Carga.Cargando, val error: String? = null)
+data class MetasUiState(val carga: Carga<MetasDto> = Carga.Cargando, val error: String? = null, val sinConexion: Boolean = false)
 
 // HU-40: metas semanales y progreso. Marcar una meta actualiza la barra de inmediato, igual que en la web.
 class MetasViewModel(private val repo: MetasRepository) : ViewModel() {
@@ -61,7 +62,8 @@ class MetasViewModel(private val repo: MetasRepository) : ViewModel() {
         _estado.update { it.copy(carga = Carga.Cargando, error = null) }
         viewModelScope.launch {
             try {
-                _estado.update { it.copy(carga = Carga.Listo(repo.obtener())) }
+                val r = repo.obtener()
+                _estado.update { it.copy(carga = Carga.Listo(r.datos), sinConexion = r.desdeCache) }
             } catch (e: MensajeError) {
                 _estado.update { it.copy(carga = Carga.Error(e.message ?: "No se pudieron cargar tus metas.")) }
             }
@@ -97,6 +99,7 @@ fun MetasScreen(viewModel: MetasViewModel) {
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Encabezado("Metas", "Tu avance de la semana")
+                if (estado.sinConexion) AvisoSinConexion()
                 Progreso(d.semana)
                 estado.error?.let { Text(it, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
                 if (d.atrasadas.isNotEmpty()) Grupo("Atrasadas", d.atrasadas, viewModel)
