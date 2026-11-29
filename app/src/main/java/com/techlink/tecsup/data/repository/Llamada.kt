@@ -6,7 +6,13 @@ import retrofit2.HttpException
 import java.io.IOException
 
 /** Un fallo con un mensaje listo para mostrarle a la persona. */
-class MensajeError(mensaje: String) : Exception(mensaje)
+open class MensajeError(mensaje: String) : Exception(mensaje)
+
+/** No hay internet (o el servidor no responde): es el caso en que se muestran los datos guardados en el celular. */
+class SinConexion : MensajeError("No se pudo conectar con el servidor. Revisa tu conexión.")
+
+/** Datos listos para mostrar; desdeCache = true cuando vienen del celular porque no había internet. */
+class Cacheado<T>(val datos: T, val desdeCache: Boolean)
 
 // Hace una llamada al servidor y convierte cualquier fallo en un MensajeError con texto claro.
 internal suspend fun <T> llamar(bloque: suspend () -> T): T =
@@ -15,7 +21,7 @@ internal suspend fun <T> llamar(bloque: suspend () -> T): T =
     } catch (e: HttpException) {
         throw MensajeError(mensajeDeHttp(e))
     } catch (e: IOException) {
-        throw MensajeError("No se pudo conectar con el servidor. Revisa tu conexión.")
+        throw SinConexion()
     }
 
 private fun mensajeDeHttp(e: HttpException): String {

@@ -21,6 +21,7 @@ data class SesionesUiState(
     val error: String? = null,
     val porCancelar: SesionHistorialDto? = null,
     val porCalificar: SesionHistorialDto? = null,
+    val sinConexion: Boolean = false,
 )
 
 // HU-36: historial de sesiones con reprogramar y cancelar. HU-38: calificar la sesión. El mentor también acepta o rechaza solicitudes.
@@ -36,8 +37,8 @@ class SesionesViewModel(private val repo: SesionesRepository) : ViewModel() {
         _estado.update { it.copy(lista = if (it.lista is Carga.Listo) it.lista else Carga.Cargando) }
         viewModelScope.launch {
             try {
-                val datos = repo.historial(_estado.value.filtro)
-                _estado.update { it.copy(lista = Carga.Listo(datos)) }
+                val r = repo.historial(_estado.value.filtro)
+                _estado.update { it.copy(lista = Carga.Listo(r.datos), sinConexion = r.desdeCache) }
             } catch (e: MensajeError) {
                 _estado.update { it.copy(lista = Carga.Error(e.message ?: "No se pudo cargar tus sesiones.")) }
             }

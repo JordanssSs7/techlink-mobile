@@ -31,6 +31,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.techlink.tecsup.data.remote.SesionHistorialDto
+import com.techlink.tecsup.ui.common.AvisoSinConexion
 import com.techlink.tecsup.ui.common.BotonBorde
 import com.techlink.tecsup.ui.common.Carga
 import com.techlink.tecsup.ui.common.CargandoCentro
@@ -62,6 +63,7 @@ fun SesionesScreen(
     esMentor: Boolean,
     onReprogramar: (idMentor: Int, idSesion: Int) -> Unit,
     onRecursos: (idSesion: Int) -> Unit,
+    onChat: (idSesion: Int) -> Unit,
 ) {
     val estado by viewModel.estado.collectAsState()
 
@@ -75,6 +77,7 @@ fun SesionesScreen(
             Opcion("Completadas", estado.filtro == "COMPLETADA", { viewModel.elegirFiltro("COMPLETADA") })
             Opcion("Canceladas", estado.filtro == "CANCELADA", { viewModel.elegirFiltro("CANCELADA") })
         }
+        if (estado.sinConexion) AvisoSinConexion()
         estado.aviso?.let { Text(it, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
         estado.error?.let { Text(it, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
 
@@ -89,7 +92,7 @@ fun SesionesScreen(
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        items(l.datos, key = { it.id }) { s -> TarjetaSesion(s, esMentor, estado.ocupado, viewModel, onReprogramar, onRecursos) }
+                        items(l.datos, key = { it.id }) { s -> TarjetaSesion(s, esMentor, estado.ocupado, viewModel, onReprogramar, onRecursos, onChat) }
                     }
                 }
             }
@@ -122,6 +125,7 @@ private fun TarjetaSesion(
     viewModel: SesionesViewModel,
     onReprogramar: (Int, Int) -> Unit,
     onRecursos: (Int) -> Unit,
+    onChat: (Int) -> Unit,
 ) {
     val abrir = LocalUriHandler.current
     Tarjeta {
@@ -149,6 +153,7 @@ private fun TarjetaSesion(
         }
 
         FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (s.estado == "PROGRAMADA") BotonBorde("Chat", { onChat(s.id) }, habilitado = !ocupado)
             if (esMentor && s.estado == "PENDIENTE") {
                 BotonBorde("Aceptar", { viewModel.aceptar(s) }, habilitado = !ocupado)
                 BotonBorde("Rechazar", { viewModel.rechazar(s) }, habilitado = !ocupado, peligro = true)

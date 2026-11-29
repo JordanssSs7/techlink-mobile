@@ -123,6 +123,20 @@ interface TechLinkApi {
     @PATCH("api/foro/consultas/{id}/respuestas/{idRespuesta}/util")
     suspend fun marcarUtil(@Path("id") id: Int, @Path("idRespuesta") idRespuesta: Int): ConsultaDetalleDto
 
+    // HU-39: avisos y conexión en tiempo real
+    @GET("api/notificaciones")
+    suspend fun notificaciones(
+        @Query("soloNoLeidas") soloNoLeidas: Boolean = true,
+        @Query("limite") limite: Int = 10,
+    ): NotificacionesDto
+
+    @POST("api/eventos/ticket")
+    suspend fun ticketEventos(): TicketDto
+
+    // HU-37: entrada al chat de la sesión
+    @POST("api/salas/{tipo}/{id}/ticket")
+    suspend fun ticketSala(@Path("tipo") tipo: String, @Path("id") id: Int): TicketDto
+
     // HU-44: recursos que comparte el mentor en una sesión
     @GET("api/sesiones/{id}/recursos")
     suspend fun recursos(@Path("id") idSesion: Int): List<RecursoDto>

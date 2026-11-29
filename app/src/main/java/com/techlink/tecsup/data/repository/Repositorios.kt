@@ -1,7 +1,15 @@
 package com.techlink.tecsup.data.repository
 
 import com.techlink.tecsup.BuildConfig
+import com.techlink.tecsup.data.local.CacheLocal
 import com.techlink.tecsup.data.remote.AgendarRequest
+import com.techlink.tecsup.data.remote.ApiFactory
+import com.techlink.tecsup.data.remote.MetaActualizadaDto
+import com.techlink.tecsup.data.remote.MetaDto
+import com.techlink.tecsup.data.remote.MetasDto
+import com.techlink.tecsup.data.remote.ProgresoDto
+import com.techlink.tecsup.data.remote.SesionHistorialDto
+import kotlinx.serialization.builtins.ListSerializer
 import com.techlink.tecsup.data.remote.CalificarRequest
 import com.techlink.tecsup.data.remote.MarcarMetaRequest
 import com.techlink.tecsup.data.remote.NuevaConsultaRequest
@@ -41,12 +49,25 @@ class MentoresRepository(private val api: TechLinkApi) {
 }
 
 // HU-35, HU-36 y HU-38: agendar, reprogramar, cancelar y calificar sesiones.
-class SesionesRepository(private val api: TechLinkApi) {
+class SesionesRepository(private val api: TechLinkApi, private val cache: CacheLocal) {
     suspend fun disponibilidades(idMentor: Int) = llamar { api.disponibilidades(idMentor) }
     suspend fun agendar(datos: AgendarRequest) = llamar { api.agendar(datos) }
     suspend fun reprogramar(id: Int, datos: ReprogramarRequest) = llamar { api.reprogramar(id, datos) }
     suspend fun cancelar(id: Int) = llamar { api.cancelar(id) }
-    suspend fun historial(estado: String?) = llamar { api.historial(estado) }
+
+    // HU-42: sin internet se muestra la última lista guardada en el celular.
+    suspend fun historial(estado: String?): Cacheado<List<SesionHistorialDto>> {
+        val clave = "historial:${estado ?: "todas"}"
+        val serializador = ListSerializer(SesionHistorialDto.serializer())
+        return try {
+            val datos = llamar { api.historial(estado) }
+            cache.guardar(clave, ApiFactory.json.encodeToString(serializador, datos))
+            Cacheado(datos, false)
+        } catch (e: SinConexion) {
+            val json = cache.leer(clave) ?: throw e
+            Cacheado(ApiFactory.json.decodeFromString(serializador, json), true)
+        }
+    }
     suspend fun calificar(id: Int, estrellas: Int, comentario: String?) =
         llamar { api.calificar(id, CalificarRequest(estrellas, comentario?.takeIf { it.isNotBlank() })) }
     suspend fun pendientesDeCalificar() = llamar { api.pendientesDeCalificar() }
@@ -54,10 +75,59 @@ class SesionesRepository(private val api: TechLinkApi) {
     suspend fun rechazar(id: Int) { llamar { api.rechazarSolicitud(id) } }
 }
 
-// HU-40: metas semanales y su progreso.
-class MetasRepository(private val api: TechLinkApi) {
-    suspend fun obtener() = llamar { api.metas() }
-    suspend fun marcar(id: Int, completada: Boolean) = llamar { api.marcarMeta(id, MarcarMetaRequest(completada)) }
+// HU-40: metas semanales y su progreso. HU-42: sin internet se ven las últimas metas guardadas y lo que se marque queda
+// pendiente: se envía al servidor apenas vuelve la conexión.
+class MetasRepository(private val api: TechLinkApi, private val cache: CacheLocal) {
+    private val serializador = MetasDto.serializer()
+
+    suspend fun obtener(): Cacheado<MetasDto> {
+        sincronizar()
+        return try {
+            val datos = llamar { api.metas() }
+            cache.guardar("metas", ApiFactory.json.encodeToString(serializador, datos))
+            Cacheado(datos, false)
+        } catch (e: SinConexion) {
+            val json = cache.leer("metas") ?: throw e
+            Cacheado(ApiFactory.json.decodeFromString(serializador, json), true)
+        }
+    }
+
+    suspend fun marcar(id: Int, completada: Boolean): MetaActualizadaDto =
+        try {
+            llamar { api.marcarMeta(id, MarcarMetaRequest(completada)) }
+        } catch (e: SinConexion) {
+            // Sin internet: se anota el cambio, se refleja en lo guardado y se enviará después.
+            val json = cache.leer("metas") ?: throw e
+            cache.agregarPendiente("meta", "$id:$completada")
+            val actual = ApiFactory.json.decodeFromString(serializador, json)
+            fun cambiar(l: List<MetaDto>) = l.map { if (it.id == id) it.copy(completada = completada) else it }
+            val metas = cambiar(actual.metas)
+            val terminadas = metas.count { it.completada }
+            val progreso = actual.semana.copy(
+                total = metas.size,
+                completadas = terminadas,
+                porcentaje = if (metas.isEmpty()) 0 else terminadas * 100 / metas.size,
+            )
+            val nuevo = actual.copy(semana = progreso, metas = metas, atrasadas = cambiar(actual.atrasadas), proximas = cambiar(actual.proximas))
+            cache.guardar("metas", ApiFactory.json.encodeToString(serializador, nuevo))
+            val meta = (nuevo.metas + nuevo.atrasadas + nuevo.proximas).first { it.id == id }
+            MetaActualizadaDto(meta, progreso)
+        }
+
+    /** Envía al servidor los cambios hechos sin internet. Se detiene si todavía no hay conexión. */
+    suspend fun sincronizar() {
+        for (c in cache.pendientes("meta")) {
+            val (id, completada) = c.dato.split(":").let { it[0].toInt() to it[1].toBoolean() }
+            try {
+                llamar { api.marcarMeta(id, MarcarMetaRequest(completada)) }
+                cache.quitarPendiente(c.id)
+            } catch (e: SinConexion) {
+                return
+            } catch (e: MensajeError) {
+                cache.quitarPendiente(c.id) // la meta ya no existe o no se puede cambiar: se descarta
+            }
+        }
+    }
 }
 
 // HU-41: charlas virtuales recomendadas, mis inscripciones.

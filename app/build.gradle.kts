@@ -71,6 +71,7 @@ dependencies {
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play)
     implementation(libs.googleid)
+    implementation(libs.androidx.work)
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
     implementation(libs.retrofit)
