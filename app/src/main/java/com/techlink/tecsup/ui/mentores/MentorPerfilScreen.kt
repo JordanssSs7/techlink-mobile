@@ -25,6 +25,7 @@ import com.techlink.tecsup.ui.common.Encabezado
 import com.techlink.tecsup.ui.common.ErrorConReintento
 import com.techlink.tecsup.ui.common.Estrellas
 import com.techlink.tecsup.ui.common.Etiqueta
+import com.techlink.tecsup.ui.common.EtiquetaDisponible
 import com.techlink.tecsup.ui.common.FotoPerfil
 import com.techlink.tecsup.ui.common.Tarjeta
 import com.techlink.tecsup.ui.theme.Plomo600
@@ -47,9 +48,10 @@ fun MentorPerfilScreen(viewModel: MentorPerfilViewModel, onVolver: () -> Unit, o
 
                 Tarjeta {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        FotoPerfil(m.idUsuario, m.tieneFoto, null, m.nombres, m.apellidos, tam = 72.dp)
+                        FotoPerfil(m.idUsuario, m.tieneFoto, null, m.nombres, m.apellidos, tam = 72.dp, esMentor = true)
                         Column(Modifier.padding(start = 16.dp)) {
                             Text("${m.nombres} ${m.apellidos}", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            EtiquetaDisponible(m.idUsuario, Modifier.padding(top = 2.dp))
                             if (!m.especialidad.isNullOrBlank()) Text(m.especialidad, fontSize = 12.sp, color = Plomo600)
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                                 Estrellas(Math.round(m.promedio ?: 0.0).toInt())

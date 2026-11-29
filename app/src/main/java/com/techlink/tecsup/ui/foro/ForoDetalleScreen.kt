@@ -33,6 +33,8 @@ import com.techlink.tecsup.ui.common.CargandoCentro
 import com.techlink.tecsup.ui.common.Encabezado
 import com.techlink.tecsup.ui.common.ErrorConReintento
 import com.techlink.tecsup.ui.common.Etiqueta
+import com.techlink.tecsup.ui.common.EtiquetaDisponible
+import com.techlink.tecsup.ui.common.FotoPerfil
 import com.techlink.tecsup.ui.common.Tarjeta
 import com.techlink.tecsup.ui.theme.Plomo200
 import com.techlink.tecsup.ui.theme.Plomo600
@@ -157,7 +159,9 @@ fun ForoDetalleScreen(viewModel: ForoDetalleViewModel, onVolver: () -> Unit) {
 private fun Respuesta(r: RespuestaDto, esMiConsulta: Boolean, sangria: Boolean, viewModel: ForoDetalleViewModel) {
     Tarjeta(modifier = if (sangria) Modifier.padding(start = 20.dp) else Modifier) {
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text(r.autor.nombre + if (r.autor.rol == "MENTOR") " · Mentor" else "", fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            FotoPerfil(r.autor.id ?: 0, true, null, r.autor.nombre.substringBefore(' '), r.autor.nombre.substringAfter(' ', ""), tam = 28.dp, esMentor = r.autor.rol == "MENTOR")
+            Text("  " + r.autor.nombre + if (r.autor.rol == "MENTOR") " · Mentor" else "", fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            EtiquetaDisponible(r.autor.id ?: 0, Modifier.padding(end = 6.dp))
             if (r.util) Etiqueta("Útil")
         }
         Text(r.contenido, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))

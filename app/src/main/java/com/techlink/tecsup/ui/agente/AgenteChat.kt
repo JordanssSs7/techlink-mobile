@@ -8,6 +8,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import com.techlink.tecsup.data.repository.ChatsAgenteRepository
+import com.techlink.tecsup.data.remote.MensajeChat
+import com.techlink.tecsup.data.remote.ChatGuardado
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -19,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -50,7 +59,6 @@ import androidx.lifecycle.viewModelScope
 import com.techlink.tecsup.R
 import com.techlink.tecsup.data.remote.MensajeAgenteDto
 import com.techlink.tecsup.data.remote.MentorRecomendadoDto
-import com.techlink.tecsup.data.remote.RecomendacionDto
 import com.techlink.tecsup.data.repository.MensajeError
 import com.techlink.tecsup.data.repository.MentoresRepository
 import com.techlink.tecsup.ui.common.BotonBorde
@@ -72,39 +80,82 @@ import kotlinx.coroutines.launch
 private const val MAX_MENSAJES = 12 // los que se mandan al agente en cada turno
 private val SUGERENCIAS = listOf("Voy mal en Base de Datos", "Tengo libres los lunes por la mañana", "¿Cómo funciona TechLink?")
 
-/** Un mensaje de la conversación. rol: "usuario" o "agente". */
-data class MensajeChat(val rol: String, val texto: String, val error: Boolean = false, val recomendacion: RecomendacionDto? = null)
-
 data class AgenteUiState(
-    val mensajes: List<MensajeChat> = emptyList(),
+    val chats: List<ChatGuardado> = emptyList(),
+    val activoId: String? = null, // null = conversación nueva, todavía sin mensajes
     val texto: String = "",
     val enviando: Boolean = false,
-)
+    val verLista: Boolean = false,
+    val busqueda: String = "",
+) {
+    val mensajes: List<MensajeChat> get() = chats.firstOrNull { it.id == activoId }?.mensajes.orEmpty()
+}
 
 // HU-33: conversación con LlamaLink, el agente de IA. Le cuentas en qué cursos necesitas ayuda y cuándo tienes tiempo,
-// y te recomienda mentores. La conversación se conserva mientras la app esté abierta.
-class AgenteViewModel(private val repo: MentoresRepository) : ViewModel() {
+// y te recomienda mentores. Las conversaciones se guardan en el celular: se pueden buscar, renombrar y eliminar.
+class AgenteViewModel(
+    private val repo: MentoresRepository,
+    private val guardadas: ChatsAgenteRepository,
+    private val usuarioId: Int,
+) : ViewModel() {
     private val _estado = MutableStateFlow(AgenteUiState())
     val estado: StateFlow<AgenteUiState> = _estado.asStateFlow()
 
+    init {
+        viewModelScope.launch { _estado.update { it.copy(chats = guardadas.cargar(usuarioId)) } }
+    }
+
+    private fun persistir() {
+        val lista = _estado.value.chats
+        viewModelScope.launch { guardadas.guardar(usuarioId, lista) }
+    }
+
+    private fun cambiarChat(id: String, cambio: (ChatGuardado) -> ChatGuardado) {
+        _estado.update { e -> e.copy(chats = e.chats.map { if (it.id == id) cambio(it) else it }.sortedByDescending { it.actualizado }) }
+        persistir()
+    }
+
     fun cambiarTexto(t: String) = _estado.update { it.copy(texto = t.take(500)) }
-    fun nuevaConversacion() = _estado.update { AgenteUiState() }
+    fun nuevaConversacion() = _estado.update { it.copy(activoId = null, verLista = false, texto = "") }
+    fun alternarLista() = _estado.update { it.copy(verLista = !it.verLista, busqueda = "") }
+    fun buscar(t: String) = _estado.update { it.copy(busqueda = t) }
+    fun abrir(id: String) = _estado.update { it.copy(activoId = id, verLista = false) }
+
+    fun renombrar(id: String, titulo: String) {
+        if (titulo.isBlank()) return
+        cambiarChat(id) { it.copy(titulo = titulo.trim().take(60)) }
+    }
+
+    fun eliminar(id: String) {
+        _estado.update { e -> e.copy(chats = e.chats.filter { it.id != id }, activoId = if (e.activoId == id) null else e.activoId) }
+        persistir()
+    }
 
     fun enviar(texto: String = _estado.value.texto) {
         val limpio = texto.trim()
         if (limpio.isEmpty() || _estado.value.enviando) return
-        val nuevos = _estado.value.mensajes + MensajeChat("usuario", limpio)
-        _estado.update { it.copy(mensajes = nuevos, texto = "", enviando = true) }
+        // Si es una conversación nueva, se crea con las primeras palabras como título.
+        var id = _estado.value.activoId
+        if (id == null) {
+            id = java.util.UUID.randomUUID().toString()
+            val nuevo = ChatGuardado(id, limpio.take(40), System.currentTimeMillis(), emptyList())
+            _estado.update { it.copy(chats = listOf(nuevo) + it.chats, activoId = id) }
+        }
+        val chatId = id
+        cambiarChat(chatId) { it.copy(mensajes = it.mensajes + MensajeChat("usuario", limpio), actualizado = System.currentTimeMillis()) }
+        _estado.update { it.copy(texto = "", enviando = true) }
         viewModelScope.launch {
             val respuesta = try {
                 // Se manda lo más reciente de la conversación (sin los mensajes de error).
-                val historial = nuevos.filter { !it.error }.takeLast(MAX_MENSAJES).map { MensajeAgenteDto(it.rol, it.texto) }
+                val previos = _estado.value.chats.firstOrNull { it.id == chatId }?.mensajes.orEmpty()
+                val historial = previos.filter { !it.error }.takeLast(MAX_MENSAJES).map { MensajeAgenteDto(it.rol, it.texto) }
                 val r = repo.chatear(historial)
                 MensajeChat("agente", r.respuesta, recomendacion = r.recomendacion)
             } catch (e: MensajeError) {
                 MensajeChat("agente", e.message ?: "No pude responder ahora. Intenta de nuevo.", error = true)
             }
-            _estado.update { it.copy(mensajes = it.mensajes + respuesta, enviando = false) }
+            cambiarChat(chatId) { it.copy(mensajes = it.mensajes + respuesta, actualizado = System.currentTimeMillis()) }
+            _estado.update { it.copy(enviando = false) }
         }
     }
 }
@@ -155,10 +206,14 @@ fun AgenteChatPanel(
                 Image(painterResource(R.drawable.llama_avatar), contentDescription = null, modifier = Modifier.size(40.dp).clip(CircleShape).background(Tinta))
                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
                     Text("LlamaLink", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
-                    Text(if (estado.mensajes.isEmpty()) "Nueva conversación" else "Tu asistente de mentorías", fontSize = 11.sp, color = Plomo600)
+                    Text(if (estado.verLista) "Tus conversaciones" else if (estado.mensajes.isEmpty()) "Nueva conversación" else (estado.chats.firstOrNull { it.id == estado.activoId }?.titulo ?: "Tu asistente de mentorías"), fontSize = 11.sp, color = Plomo600, maxLines = 1)
                 }
-                if (estado.mensajes.isNotEmpty()) BotonBorde("Nueva", viewModel::nuevaConversacion)
+                BotonBorde(if (estado.verLista) "Volver" else "Chats", viewModel::alternarLista)
+                BotonBorde("Nueva", viewModel::nuevaConversacion, Modifier.padding(start = 6.dp))
             }
+            if (estado.verLista) {
+                ListaDeChats(estado, viewModel, Modifier.weight(1f))
+            } else {
 
             // Mensajes
             LazyColumn(
@@ -196,6 +251,7 @@ fun AgenteChatPanel(
                         .clickable(enabled = estado.texto.isNotBlank() && !estado.enviando) { viewModel.enviar() },
                     contentAlignment = Alignment.Center,
                 ) { Text("↑", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+            }
             }
         }
     }
@@ -286,5 +342,60 @@ private fun Escribiendo() {
         Box(Modifier.padding(start = 8.dp).clip(RoundedCornerShape(18.dp)).background(Plomo100).padding(horizontal = 16.dp, vertical = 10.dp)) {
             Text("Escribiendo...", fontSize = 13.sp, color = Plomo600)
         }
+    }
+}
+
+// Lista de conversaciones guardadas: buscar, abrir, renombrar y eliminar.
+@Composable
+private fun ListaDeChats(estado: AgenteUiState, viewModel: AgenteViewModel, modifier: Modifier = Modifier) {
+    var renombrando by remember { mutableStateOf<ChatGuardado?>(null) }
+    var borrando by remember { mutableStateOf<ChatGuardado?>(null) }
+    val visibles = estado.chats.filter { estado.busqueda.isBlank() || it.titulo.contains(estado.busqueda, ignoreCase = true) || it.mensajes.any { m -> m.texto.contains(estado.busqueda, ignoreCase = true) } }
+
+    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        OutlinedTextField(
+            value = estado.busqueda, onValueChange = viewModel::buscar,
+            placeholder = { Text("Buscar chats", fontSize = 13.sp, color = Plomo400) }, singleLine = true, shape = CircleShape,
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Tinta, unfocusedBorderColor = Plomo200, cursorColor = Tinta, focusedContainerColor = Color.White, unfocusedContainerColor = Color.White),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (visibles.isEmpty()) {
+            Text(if (estado.chats.isEmpty()) "Todavía no tienes conversaciones." else "No encontré chats con ese texto.", fontSize = 12.sp, color = Plomo600, modifier = Modifier.padding(top = 16.dp))
+        }
+        LazyColumn(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(visibles, key = { it.id }) { c ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White).border(1.dp, Plomo200, RoundedCornerShape(14.dp)).clickable { viewModel.abrir(c.id) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(c.titulo, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+                        Text("${c.mensajes.size} mensajes", fontSize = 10.sp, color = Plomo600)
+                    }
+                    BotonBorde("Editar", { renombrando = c })
+                    BotonBorde("Borrar", { borrando = c }, Modifier.padding(start = 6.dp), peligro = true)
+                }
+            }
+        }
+    }
+
+    renombrando?.let { c ->
+        var nombre by remember(c.id) { mutableStateOf(c.titulo) }
+        AlertDialog(
+            onDismissRequest = { renombrando = null },
+            title = { Text("Renombrar chat", fontSize = 18.sp) },
+            text = { OutlinedTextField(nombre, { nombre = it.take(60) }, singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Tinta, unfocusedBorderColor = Plomo200, cursorColor = Tinta)) },
+            confirmButton = { TextButton(onClick = { viewModel.renombrar(c.id, nombre); renombrando = null }, enabled = nombre.isNotBlank()) { Text("Guardar", color = Tinta, fontWeight = FontWeight.Bold) } },
+            dismissButton = { TextButton(onClick = { renombrando = null }) { Text("Cancelar", color = Plomo600) } },
+        )
+    }
+    borrando?.let { c ->
+        AlertDialog(
+            onDismissRequest = { borrando = null },
+            title = { Text("¿Borrar este chat?") },
+            text = { Text("\"${c.titulo}\" se eliminará de tu celular.") },
+            confirmButton = { TextButton(onClick = { viewModel.eliminar(c.id); borrando = null }) { Text("Borrar", color = Tinta, fontWeight = FontWeight.Bold) } },
+            dismissButton = { TextButton(onClick = { borrando = null }) { Text("Volver", color = Plomo600) } },
+        )
     }
 }

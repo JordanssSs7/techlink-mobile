@@ -42,6 +42,8 @@ import com.techlink.tecsup.ui.common.CargandoCentro
 import com.techlink.tecsup.ui.common.Encabezado
 import com.techlink.tecsup.ui.common.ErrorConReintento
 import com.techlink.tecsup.ui.common.Etiqueta
+import com.techlink.tecsup.ui.common.EtiquetaDisponible
+import com.techlink.tecsup.ui.common.FotoPerfil
 import com.techlink.tecsup.ui.common.Opcion
 import com.techlink.tecsup.ui.common.Tarjeta
 import com.techlink.tecsup.ui.common.Vacio
@@ -149,7 +151,11 @@ fun ForoScreen(viewModel: ForoViewModel, onAbrir: (Int) -> Unit) {
                                 Etiqueta("${c.respuestas} ${if (c.respuestas == 1) "respuesta" else "respuestas"}")
                                 if (c.resuelta) Etiqueta("Resuelta")
                             }
-                            Text(c.autor.nombre, fontSize = 11.sp, color = Plomo600, modifier = Modifier.padding(top = 6.dp))
+                            Row(Modifier.padding(top = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                FotoPerfil(c.autor.id ?: 0, true, null, c.autor.nombre.substringBefore(' '), c.autor.nombre.substringAfter(' ', ""), tam = 26.dp, esMentor = c.autor.rol == "MENTOR")
+                                Text("  ${c.autor.nombre}", fontSize = 11.sp, color = Plomo600)
+                                EtiquetaDisponible(c.autor.id ?: 0, Modifier.padding(start = 6.dp))
+                            }
                         }
                     }
                 }

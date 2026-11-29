@@ -86,7 +86,7 @@ fun PerfilScreen(viewModel: PerfilViewModel, onCerrarSesion: () -> Unit) {
 
                 Tarjeta {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        FotoPerfil(perfil.id, perfil.tieneFoto, perfil.fotoActualizada, perfil.nombres, perfil.apellidos, tam = 72.dp)
+                        FotoPerfil(perfil.id, perfil.tieneFoto, perfil.fotoActualizada, perfil.nombres, perfil.apellidos, tam = 72.dp, esMentor = perfil.rol == "MENTOR")
                         Column(Modifier.padding(start = 16.dp)) {
                             Text("${perfil.nombres} ${perfil.apellidos}", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                             Text(perfil.correoInstitucional, fontSize = 12.sp, color = Plomo600)

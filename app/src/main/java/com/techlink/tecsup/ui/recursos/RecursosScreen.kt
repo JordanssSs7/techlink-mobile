@@ -1,6 +1,12 @@
 package com.techlink.tecsup.ui.recursos
 
 import android.content.ClipData
+import com.techlink.tecsup.ui.theme.Plomo200
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.layout.Row
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -64,6 +70,8 @@ data class RecursosUiState(
     val descargando: Int? = null,
     val listo: Pair<File, String>? = null,
     val error: String? = null,
+    val subiendo: Boolean = false,
+    val aviso: String? = null,
 )
 
 // HU-44: recursos que el mentor compartió en una sesión (archivos, enlaces y código).
@@ -97,6 +105,25 @@ class RecursosViewModel(private val repo: RecursosRepository, private val idSesi
     }
 
     fun archivoAbierto() = _estado.update { it.copy(listo = null) }
+
+    // El mentor comparte o elimina recursos. Al terminar, la lista se actualiza sola.
+    fun compartirEnlace(titulo: String, descripcion: String, url: String) = accion("Enlace compartido.") { repo.compartirEnlace(idSesion, titulo, descripcion, url) }
+    fun compartirCodigo(titulo: String, lenguaje: String, codigo: String) = accion("Código compartido.") { repo.compartirCodigo(idSesion, titulo, lenguaje, codigo) }
+    fun compartirArchivo(bytes: ByteArray, nombre: String, tipo: String, titulo: String) = accion("Archivo compartido.") { repo.compartirArchivo(idSesion, bytes, nombre, tipo, titulo) }
+    fun eliminar(r: RecursoDto) = accion("Recurso eliminado.") { repo.eliminar(r.id) }
+
+    private fun accion(exito: String, bloque: suspend () -> Unit) {
+        _estado.update { it.copy(subiendo = true, error = null, aviso = null) }
+        viewModelScope.launch {
+            try {
+                bloque()
+                _estado.update { it.copy(subiendo = false, aviso = exito) }
+                cargar()
+            } catch (e: MensajeError) {
+                _estado.update { it.copy(subiendo = false, error = e.message) }
+            }
+        }
+    }
     fun mostrarError(m: String) = _estado.update { it.copy(error = m) }
 }
 
@@ -114,11 +141,29 @@ private fun usaDatosMoviles(contexto: Context): Boolean {
 }
 
 @Composable
-fun RecursosScreen(viewModel: RecursosViewModel, onVolver: () -> Unit) {
+fun RecursosScreen(viewModel: RecursosViewModel, esMentor: Boolean, onVolver: () -> Unit) {
     val estado by viewModel.estado.collectAsState()
     val contexto = LocalContext.current
     val abrirUrl = LocalUriHandler.current
     var porConfirmar by remember { mutableStateOf<RecursoDto?>(null) }
+    var porEliminar by remember { mutableStateOf<RecursoDto?>(null) }
+    var dialogo by remember { mutableStateOf("") } // "enlace" o "codigo"
+
+    // El mentor elige un archivo del celular para compartirlo (hasta 10 MB, como en la web).
+    val elegirArchivo = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val resolver = contexto.contentResolver
+        val bytes = runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+        val nombre = resolver.query(uri, null, null, null, null)?.use { c ->
+            val i = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+            if (c.moveToFirst() && i >= 0) c.getString(i) else null
+        } ?: "archivo"
+        when {
+            bytes == null -> viewModel.mostrarError("No se pudo leer el archivo.")
+            bytes.size > 10 * 1024 * 1024 -> viewModel.mostrarError("El archivo no puede pesar más de 10 MB.")
+            else -> viewModel.compartirArchivo(bytes, nombre, resolver.getType(uri) ?: "application/octet-stream", nombre)
+        }
+    }
 
     // Cuando el archivo termina de bajar, se abre con la app del celular que corresponda.
     LaunchedEffect(estado.listo) {
@@ -136,17 +181,32 @@ fun RecursosScreen(viewModel: RecursosViewModel, onVolver: () -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 20.dp)) { Encabezado("Recursos", "Lo que compartió tu mentor", onVolver = onVolver) }
+        if (esMentor) {
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                Text("Comparte con tus estudiantes", fontSize = 12.sp, color = Plomo600, modifier = Modifier.padding(bottom = 6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BotonBorde("Archivo", { elegirArchivo.launch("*/*") }, habilitado = !estado.subiendo)
+                    BotonBorde("Enlace", { dialogo = "enlace" }, habilitado = !estado.subiendo)
+                    BotonBorde("Código", { dialogo = "codigo" }, habilitado = !estado.subiendo)
+                }
+                if (estado.subiendo) Text("Subiendo...", fontSize = 12.sp, color = Plomo600, modifier = Modifier.padding(top = 6.dp))
+            }
+        }
+        estado.aviso?.let { Text(it, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
         estado.error?.let { Text(it, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
         when (val c = estado.carga) {
             Carga.Cargando -> CargandoCentro()
             is Carga.Error -> ErrorConReintento(c.mensaje, viewModel::cargar)
             is Carga.Listo -> {
-                if (c.datos.isEmpty()) Vacio("Esta sesión todavía no tiene recursos.")
+                if (c.datos.isEmpty()) Vacio(if (esMentor) "Todavía no compartiste recursos en esta sesión." else "Esta sesión todavía no tiene recursos.")
                 else LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(c.datos, key = { it.id }) { r ->
                         Tarjeta {
                             Text(r.titulo ?: r.nombreArchivo ?: "Recurso", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                             if (!r.descripcion.isNullOrBlank()) Text(r.descripcion, fontSize = 12.sp, color = Plomo600, modifier = Modifier.padding(top = 2.dp))
+                            if (r.puedeEliminar) {
+                                BotonBorde("Eliminar", { porEliminar = r }, Modifier.padding(top = 8.dp), peligro = true)
+                            }
                             when (r.tipo) {
                                 "ARCHIVO" -> {
                                     Etiqueta("Archivo · ${tamano(r.tamanoBytes)}", Modifier.padding(top = 8.dp))
@@ -179,6 +239,22 @@ fun RecursosScreen(viewModel: RecursosViewModel, onVolver: () -> Unit) {
         }
     }
 
+    porEliminar?.let { r ->
+        AlertDialog(
+            onDismissRequest = { porEliminar = null },
+            title = { Text("¿Eliminar este recurso?") },
+            text = { Text("Tus estudiantes dejarán de verlo.") },
+            confirmButton = { TextButton(onClick = { porEliminar = null; viewModel.eliminar(r) }) { Text("Eliminar", color = Tinta, fontWeight = FontWeight.Bold) } },
+            dismissButton = { TextButton(onClick = { porEliminar = null }) { Text("Volver", color = Plomo600) } },
+        )
+    }
+    if (dialogo == "enlace") {
+        DialogoEnlace(onCerrar = { dialogo = "" }, onCompartir = { t, d, u -> dialogo = ""; viewModel.compartirEnlace(t, d, u) })
+    }
+    if (dialogo == "codigo") {
+        DialogoCodigo(onCerrar = { dialogo = "" }, onCompartir = { t, l, c -> dialogo = ""; viewModel.compartirCodigo(t, l, c) })
+    }
+
     porConfirmar?.let { r ->
         AlertDialog(
             onDismissRequest = { porConfirmar = null },
@@ -194,3 +270,48 @@ private fun copiar(contexto: Context, texto: String) {
     val cm = contexto.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     cm.setPrimaryClip(ClipData.newPlainText("codigo", texto))
 }
+
+@Composable
+private fun DialogoEnlace(onCerrar: () -> Unit, onCompartir: (String, String, String) -> Unit) {
+    var titulo by remember { mutableStateOf("") }
+    var descripcion by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    val completo = titulo.isNotBlank() && url.startsWith("http")
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text("Compartir un enlace", fontSize = 18.sp) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(titulo, { titulo = it.take(120) }, placeholder = { Text("Título", fontSize = 13.sp) }, singleLine = true, colors = camposTinta())
+                OutlinedTextField(url, { url = it.take(500) }, placeholder = { Text("https://...", fontSize = 13.sp) }, singleLine = true, colors = camposTinta())
+                OutlinedTextField(descripcion, { descripcion = it.take(300) }, placeholder = { Text("Descripción (opcional)", fontSize = 13.sp) }, minLines = 2, colors = camposTinta())
+            }
+        },
+        confirmButton = { TextButton(onClick = { onCompartir(titulo, descripcion, url) }, enabled = completo) { Text("Compartir", color = if (completo) Tinta else Plomo600, fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = onCerrar) { Text("Cancelar", color = Plomo600) } },
+    )
+}
+
+@Composable
+private fun DialogoCodigo(onCerrar: () -> Unit, onCompartir: (String, String, String) -> Unit) {
+    var titulo by remember { mutableStateOf("") }
+    var lenguaje by remember { mutableStateOf("") }
+    var codigo by remember { mutableStateOf("") }
+    val completo = titulo.isNotBlank() && codigo.isNotBlank()
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text("Compartir código", fontSize = 18.sp) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(titulo, { titulo = it.take(120) }, placeholder = { Text("Título", fontSize = 13.sp) }, singleLine = true, colors = camposTinta())
+                OutlinedTextField(lenguaje, { lenguaje = it.take(20) }, placeholder = { Text("Lenguaje (java, js...)", fontSize = 13.sp) }, singleLine = true, colors = camposTinta())
+                OutlinedTextField(codigo, { codigo = it.take(5000) }, placeholder = { Text("Pega tu código", fontSize = 13.sp) }, minLines = 4, colors = camposTinta(), textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp))
+            }
+        },
+        confirmButton = { TextButton(onClick = { onCompartir(titulo, lenguaje, codigo) }, enabled = completo) { Text("Compartir", color = if (completo) Tinta else Plomo600, fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = onCerrar) { Text("Cancelar", color = Plomo600) } },
+    )
+}
+
+@Composable
+private fun camposTinta() = OutlinedTextFieldDefaults.colors(focusedBorderColor = Tinta, unfocusedBorderColor = Plomo200, cursorColor = Tinta)
