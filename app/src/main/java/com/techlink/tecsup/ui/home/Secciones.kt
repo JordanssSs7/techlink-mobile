@@ -1,7 +1,10 @@
 package com.techlink.tecsup.ui.home
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.EventNote
@@ -23,18 +26,24 @@ enum class Seccion(val ruta: String, val titulo: String, val icono: ImageVector)
     Estadisticas("estadisticas", "Estadísticas", Icons.Outlined.BarChart),
     Foro("foro", "Foro", Icons.Outlined.ChatBubbleOutline),
     Perfil("perfil", "Perfil", Icons.Outlined.Person),
+    SerMentor("ser-mentor", "Ser mentor", Icons.Outlined.School),
+    MisDatos("mis-datos", "Mis datos", Icons.Outlined.Badge),
+    Ayuda("ayuda", "Ayuda", Icons.AutoMirrored.Outlined.HelpOutline),
 }
 
-// Menú inferior (lo principal) y menú "Más" (el resto), según el rol. El agente LlamaLink es solo de estudiantes.
-data class MenuPorRol(val principales: List<Seccion>, val mas: List<Seccion>)
+/**
+ * Las secciones de cada rol. "barra" son las 5 de la barra de abajo (lo que más se usa) y "lateral" son todas, en el menú
+ * lateral que se abre con el botón de arriba. El agente LlamaLink es solo de estudiantes (burbuja flotante, no es una sección).
+ */
+data class MenuPorRol(val barra: List<Seccion>, val lateral: List<Seccion>)
 
 fun menuDe(rol: String): MenuPorRol = when (rol) {
     "MENTOR" -> MenuPorRol(
-        principales = listOf(Seccion.Inicio, Seccion.Sesiones, Seccion.Foro, Seccion.Perfil),
-        mas = listOf(Seccion.Charlas, Seccion.Calendario, Seccion.Metas, Seccion.Estadisticas),
+        barra = listOf(Seccion.Inicio, Seccion.Sesiones, Seccion.Charlas, Seccion.Foro, Seccion.Perfil),
+        lateral = listOf(Seccion.Inicio, Seccion.Sesiones, Seccion.Charlas, Seccion.Calendario, Seccion.Metas, Seccion.Estadisticas, Seccion.Foro, Seccion.MisDatos, Seccion.Perfil, Seccion.Ayuda),
     )
     else -> MenuPorRol(
-        principales = listOf(Seccion.Inicio, Seccion.Mentores, Seccion.Sesiones, Seccion.Perfil),
-        mas = listOf(Seccion.Charlas, Seccion.Calendario, Seccion.Metas, Seccion.Foro),
+        barra = listOf(Seccion.Inicio, Seccion.Mentores, Seccion.Sesiones, Seccion.Foro, Seccion.Perfil),
+        lateral = listOf(Seccion.Inicio, Seccion.Mentores, Seccion.Sesiones, Seccion.Charlas, Seccion.Calendario, Seccion.Metas, Seccion.Foro, Seccion.SerMentor, Seccion.Perfil, Seccion.Ayuda),
     )
 }

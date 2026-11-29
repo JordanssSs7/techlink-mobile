@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,7 +28,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.res.painterResource
+import com.techlink.tecsup.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -110,16 +115,16 @@ fun Encabezado(titulo: String, subtitulo: String? = null, onVolver: (() -> Unit)
 
 @Composable
 fun Tarjeta(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, contenido: @Composable () -> Unit) {
-    val forma = RoundedCornerShape(18.dp)
+    val forma = RoundedCornerShape(16.dp)
     val colores = CardDefaults.cardColors(containerColor = Color.White)
     val borde = BorderStroke(1.dp, Plomo200)
     if (onClick != null) {
         Card(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = forma, colors = colores, border = borde) {
-            Column(Modifier.padding(16.dp)) { contenido() }
+            Column(Modifier.padding(14.dp)) { contenido() }
         }
     } else {
         Card(modifier = modifier.fillMaxWidth(), shape = forma, colors = colores, border = borde) {
-            Column(Modifier.padding(16.dp)) { contenido() }
+            Column(Modifier.padding(14.dp)) { contenido() }
         }
     }
 }
@@ -130,7 +135,7 @@ fun BotonNegro(texto: String, onClick: () -> Unit, modifier: Modifier = Modifier
         onClick = onClick,
         enabled = habilitado,
         shape = CircleShape,
-        modifier = modifier.fillMaxWidth().height(50.dp),
+        modifier = modifier.fillMaxWidth().height(46.dp),
         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0B0B0C), contentColor = Color.White, disabledContainerColor = Plomo400, disabledContentColor = Color.White),
     ) { Text(texto, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
 }
@@ -141,11 +146,11 @@ fun BotonBorde(texto: String, onClick: () -> Unit, modifier: Modifier = Modifier
         onClick = onClick,
         enabled = habilitado,
         shape = CircleShape,
-        modifier = modifier.height(44.dp),
+        modifier = modifier.height(36.dp),
         border = BorderStroke(1.dp, if (peligro) Color(0xFFB91C1C) else Plomo200),
-        contentPadding = PaddingValues(horizontal = 18.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = if (peligro) Color(0xFFB91C1C) else Tinta),
-    ) { Text(texto, fontWeight = FontWeight.Medium, fontSize = 13.sp) }
+    ) { Text(texto, fontWeight = FontWeight.Medium, fontSize = 12.sp, maxLines = 1) }
 }
 
 /** Opción que se puede elegir (curso, día, etc.). Elegida = fondo negro. */
@@ -156,10 +161,10 @@ fun Opcion(texto: String, elegida: Boolean, onClick: () -> Unit, modifier: Modif
             .clip(CircleShape)
             .background(if (elegida) Tinta else Color.White)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .padding(horizontal = 12.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(texto, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = if (elegida) Color.White else Tinta)
+        Text(texto, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = if (elegida) Color.White else Tinta, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 230.dp))
     }
 }
 
@@ -209,28 +214,82 @@ fun AvisoSinConexion(modifier: Modifier = Modifier) {
     }
 }
 
-/** Foto de perfil. Si la persona no tiene foto (o aún carga), se ven sus iniciales sobre fondo negro. */
+/** Quién está en línea ahora (ids de usuario). Lo entrega la pantalla principal y lo leen todos los avatares. */
+val LocalEnLinea = compositionLocalOf { emptySet<Int>() }
+
+/**
+ * Foto de perfil, igual que en la web. Sin foto (o mientras carga) se ven las iniciales sobre fondo negro.
+ *  - esMentor: el aro dorado de TechLink rodea la foto de los mentores acreditados.
+ *  - mostrarEstado: punto verde si esa persona tiene la aplicación abierta ahora mismo.
+ */
 @Composable
-fun FotoPerfil(idUsuario: Int, tieneFoto: Boolean, version: String?, nombres: String, apellidos: String, tam: Dp = 44.dp) {
+fun FotoPerfil(
+    idUsuario: Int,
+    tieneFoto: Boolean,
+    version: String?,
+    nombres: String,
+    apellidos: String,
+    tam: Dp = 44.dp,
+    esMentor: Boolean = false,
+    mostrarEstado: Boolean = true,
+) {
     val iniciales = "${nombres.firstOrNull() ?: ""}${apellidos.firstOrNull() ?: ""}".uppercase()
     val letras: @Composable () -> Unit = {
         Box(Modifier.size(tam).background(Tinta), contentAlignment = Alignment.Center) {
             Text(iniciales, color = Color.White, fontWeight = FontWeight.Bold, fontSize = (tam.value * 0.36f).sp)
         }
     }
-    Box(Modifier.size(tam).clip(CircleShape)) {
-        if (tieneFoto) {
-            val url = "${BuildConfig.API_URL.trimEnd('/')}/api/usuarios/$idUsuario/foto" + (version?.let { "?v=$it" } ?: "")
-            SubcomposeAsyncImage(
-                model = url,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(tam),
-                loading = { letras() },
-                error = { letras() },
-            )
-        } else {
-            letras()
+    val marco = if (esMentor) tam * 1.1f else tam
+    val enLinea = mostrarEstado && idUsuario in LocalEnLinea.current
+    Box(Modifier.size(marco), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(tam).clip(CircleShape)) {
+            if (tieneFoto) {
+                val url = "${BuildConfig.API_URL.trimEnd('/')}/api/usuarios/$idUsuario/foto" + (version?.let { "?v=$it" } ?: "")
+                SubcomposeAsyncImage(
+                    model = url,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(tam),
+                    loading = { letras() },
+                    error = { letras() },
+                )
+            } else {
+                letras()
+            }
         }
+        if (esMentor) {
+            Image(painterResource(R.drawable.insignia_mentor), contentDescription = "Mentor acreditado", modifier = Modifier.size(marco))
+        }
+        if (enLinea) {
+            val punto = maxOf(10.dp, tam * 0.24f)
+            Box(
+                Modifier.align(Alignment.BottomEnd).size(punto).clip(CircleShape).background(Color.White).padding(2.dp).clip(CircleShape).background(Color(0xFF22C55E)),
+            )
+        }
+    }
+}
+
+/** La etiqueta verde "Disponible" de quien tiene la aplicación abierta (igual que en la web). */
+@Composable
+fun EtiquetaDisponible(idUsuario: Int, modifier: Modifier = Modifier) {
+    if (idUsuario !in LocalEnLinea.current) return
+    Row(modifier.clip(CircleShape).background(Color(0xFFDCFCE7)).padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF22C55E)))
+        Text("  Disponible", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF14532D))
+    }
+}
+
+/** Estado de una sesión con color: programada en negro, completada en verde, cancelada en rojo, pendiente en ámbar. */
+@Composable
+fun EstadoChip(estado: String) {
+    val (texto, fondo, color) = when (estado) {
+        "PROGRAMADA" -> Triple("Programada", Tinta, Color.White)
+        "COMPLETADA" -> Triple("Completada", Color(0xFFDCFCE7), Color(0xFF14532D))
+        "CANCELADA" -> Triple("Cancelada", Color(0xFFFEE2E2), Color(0xFF991B1B))
+        "PENDIENTE" -> Triple("Pendiente", Color(0xFFFEF3C7), Color(0xFF92400E))
+        else -> Triple(estado.lowercase().replaceFirstChar { it.uppercase() }, Plomo100, Plomo600)
+    }
+    Box(Modifier.clip(CircleShape).background(fondo).padding(horizontal = 9.dp, vertical = 3.dp)) {
+        Text(texto, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = color)
     }
 }

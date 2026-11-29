@@ -190,3 +190,10 @@ data class ChatAgenteDto(
     val generadoConIa: Boolean = false,
     val recomendacion: RecomendacionDto? = null,
 )
+
+// ---------- Conversaciones guardadas con LlamaLink ----------
+@Serializable
+data class MensajeChat(val rol: String, val texto: String, val error: Boolean = false, val recomendacion: RecomendacionDto? = null)
+
+@Serializable
+data class ChatGuardado(val id: String, val titulo: String, val actualizado: Long, val mensajes: List<MensajeChat>)

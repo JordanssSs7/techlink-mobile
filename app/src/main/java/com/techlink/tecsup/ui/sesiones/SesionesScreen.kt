@@ -1,6 +1,10 @@
 package com.techlink.tecsup.ui.sesiones
 
 import androidx.compose.foundation.clickable
+import com.techlink.tecsup.ui.common.EstadoChip
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -71,11 +75,11 @@ fun SesionesScreen(
         Column(Modifier.padding(horizontal = 20.dp)) {
             Encabezado("Mis sesiones", if (esMentor) "Tus mentorías" else "Tu historial de mentorías")
         }
-        FlowRow(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Opcion("Todas", estado.filtro == null, { viewModel.elegirFiltro(null) })
-            Opcion("Programadas", estado.filtro == "PROGRAMADA", { viewModel.elegirFiltro("PROGRAMADA") })
-            Opcion("Completadas", estado.filtro == "COMPLETADA", { viewModel.elegirFiltro("COMPLETADA") })
-            Opcion("Canceladas", estado.filtro == "CANCELADA", { viewModel.elegirFiltro("CANCELADA") })
+        androidx.compose.foundation.lazy.LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            item { Opcion("Todas", estado.filtro == null, { viewModel.elegirFiltro(null) }) }
+            item { Opcion("Programadas", estado.filtro == "PROGRAMADA", { viewModel.elegirFiltro("PROGRAMADA") }) }
+            item { Opcion("Completadas", estado.filtro == "COMPLETADA", { viewModel.elegirFiltro("COMPLETADA") }) }
+            item { Opcion("Canceladas", estado.filtro == "CANCELADA", { viewModel.elegirFiltro("CANCELADA") }) }
         }
         if (estado.sinConexion) AvisoSinConexion()
         estado.aviso?.let { Text(it, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
@@ -89,8 +93,8 @@ fun SesionesScreen(
                     Vacio("No tienes sesiones${if (estado.filtro != null) " con ese estado" else " todavía"}.")
                 } else {
                     LazyColumn(
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(l.datos, key = { it.id }) { s -> TarjetaSesion(s, esMentor, estado.ocupado, viewModel, onReprogramar, onRecursos, onChat) }
                     }
@@ -128,47 +132,45 @@ private fun TarjetaSesion(
     onChat: (Int) -> Unit,
 ) {
     val abrir = LocalUriHandler.current
-    Tarjeta {
+    val forma = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+    Column(Modifier.fillMaxWidth().clip(forma).background(androidx.compose.ui.graphics.Color.White).border(1.dp, Plomo200, forma).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(s.contraparte, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                if (!s.curso.isNullOrBlank()) Text(s.curso, fontSize = 12.sp, color = Plomo600)
+            // Bloque de fecha, como en el inicio
+            val partes = fechaCorta(s.fecha).split(" ")
+            Column(
+                Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(Tinta).padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(partes.getOrElse(1) { "" }, color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                Text(partes.getOrElse(2) { "" }, color = androidx.compose.ui.graphics.Color(0xFFB8B8C0), fontSize = 9.sp)
             }
-            Etiqueta(etiquetaDe(s.estado))
-        }
-        Text("${fechaCorta(s.fecha)} · ${hora(s.horaInicio)} - ${hora(s.horaFin)}", fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-
-        if (s.estrellas != null) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-                Estrellas(s.estrellas)
-                if (!s.comentario.isNullOrBlank()) Text("  ${s.comentario}", fontSize = 11.sp, color = Plomo600)
+            Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                Text(s.contraparte, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(
+                    "${hora(s.horaInicio)} - ${hora(s.horaFin)}" + (s.curso?.let { " · $it" } ?: ""),
+                    fontSize = 11.sp, color = Plomo600, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                if (s.estrellas != null) Estrellas(s.estrellas, tam = 11)
             }
-        }
-        if (!s.enlaceReunion.isNullOrBlank() && (s.estado == "PROGRAMADA")) {
-            Text(
-                "Abrir la reunión",
-                fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Tinta,
-                modifier = Modifier.padding(top = 8.dp).clickable { runCatching { abrir.openUri(s.enlaceReunion) } },
-            )
+            EstadoChip(s.estado)
         }
 
-        FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (s.estado == "PROGRAMADA") BotonBorde("Chat", { onChat(s.id) }, habilitado = !ocupado)
-            if (esMentor && s.estado == "PENDIENTE") {
-                BotonBorde("Aceptar", { viewModel.aceptar(s) }, habilitado = !ocupado)
-                BotonBorde("Rechazar", { viewModel.rechazar(s) }, habilitado = !ocupado, peligro = true)
-            }
-            if (!esMentor && s.puedeModificar && s.mentorId != null) {
-                BotonBorde("Reprogramar", { onReprogramar(s.mentorId, s.id) }, habilitado = !ocupado)
-            }
-            if (!esMentor && s.puedeModificar) {
-                BotonBorde("Cancelar", { viewModel.pedirCancelar(s) }, habilitado = !ocupado, peligro = true)
-            }
-            if (!esMentor && s.recursos > 0) {
-                BotonBorde("Recursos (${s.recursos})", { onRecursos(s.id) })
-            }
-            if (!esMentor && s.puedeCalificar) {
-                BotonBorde("Calificar", { viewModel.pedirCalificar(s) }, habilitado = !ocupado)
+        val reunion = !s.enlaceReunion.isNullOrBlank() && s.estado == "PROGRAMADA"
+        val conRecursos = (esMentor && (s.estado == "PROGRAMADA" || s.estado == "COMPLETADA")) || (!esMentor && s.recursos > 0)
+        val hayAcciones = reunion || conRecursos || s.estado == "PROGRAMADA" || (esMentor && s.estado == "PENDIENTE") ||
+            (!esMentor && (s.puedeModificar || s.puedeCalificar))
+        if (hayAcciones) {
+            FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (s.estado == "PROGRAMADA") BotonBorde("Chat", { onChat(s.id) }, habilitado = !ocupado)
+                if (reunion) BotonBorde("Reunión", { runCatching { abrir.openUri(s.enlaceReunion!!) } })
+                if (esMentor && s.estado == "PENDIENTE") {
+                    BotonBorde("Aceptar", { viewModel.aceptar(s) }, habilitado = !ocupado)
+                    BotonBorde("Rechazar", { viewModel.rechazar(s) }, habilitado = !ocupado, peligro = true)
+                }
+                if (conRecursos) BotonBorde(if (esMentor) "Recursos" else "Recursos (${s.recursos})", { onRecursos(s.id) })
+                if (!esMentor && s.puedeModificar && s.mentorId != null) BotonBorde("Reprogramar", { onReprogramar(s.mentorId, s.id) }, habilitado = !ocupado)
+                if (!esMentor && s.puedeModificar) BotonBorde("Cancelar", { viewModel.pedirCancelar(s) }, habilitado = !ocupado, peligro = true)
+                if (!esMentor && s.puedeCalificar) BotonBorde("Calificar", { viewModel.pedirCalificar(s) }, habilitado = !ocupado)
             }
         }
     }

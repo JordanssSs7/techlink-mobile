@@ -1,6 +1,7 @@
 package com.techlink.tecsup.data.remote
 
 import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
@@ -137,7 +138,71 @@ interface TechLinkApi {
     @POST("api/salas/{tipo}/{id}/ticket")
     suspend fun ticketSala(@Path("tipo") tipo: String, @Path("id") id: Int): TicketDto
 
+    // Ser mentor: estado de la postulación y envío del comprobante
+    @GET("api/postulaciones/mia")
+    suspend fun miPostulacion(): PostulacionDto
+
+    @Multipart
+    @POST("api/postulaciones")
+    suspend fun postular(@Part partes: List<MultipartBody.Part>): PostulacionDto
+
+    @GET("api/mentor/postulaciones/mia")
+    suspend fun miPostulacionDeMentor(): PostulacionDto
+
+    @Multipart
+    @POST("api/mentor/postulaciones")
+    suspend fun postularMasCursos(@Part partes: List<MultipartBody.Part>): PostulacionDto
+
+    // Centro de ayuda
+    @GET("api/ayuda")
+    suspend fun ayuda(@Query("q") texto: String? = null): AyudaDto
+
+    // Calendario de sesiones y charlas
+    @GET("api/calendario")
+    suspend fun calendario(@Query("desde") desde: String, @Query("hasta") hasta: String): List<EventoCalendarioDto>
+
+    // Metas que el mentor asigna a sus estudiantes
+    @GET("api/metas/mentor")
+    suspend fun metasDelMentor(): MetasMentorDto
+
+    @POST("api/metas")
+    suspend fun crearMeta(@Body datos: NuevaMetaRequest): MetaDto
+
+    @DELETE("api/metas/{id}")
+    suspend fun quitarMeta(@Path("id") id: Int): retrofit2.Response<Unit>
+
+    // Perfil de mentor
+    @GET("api/mentor/perfil")
+    suspend fun perfilDeMentorPropio(): PerfilMentorDto
+
+    @PUT("api/mentor/perfil")
+    suspend fun guardarPerfilDeMentor(@Body datos: PerfilMentorRequest): PerfilMentorDto
+
+    // Estadísticas del mentor
+    @GET("api/mentor/estadisticas")
+    suspend fun estadisticas(@Query("meses") meses: Int = 6): EstadisticasDto
+
+    @GET("api/mentor/constancia")
+    suspend fun constancia(): ConstanciaDto
+
     // HU-44: recursos que comparte el mentor en una sesión
     @GET("api/sesiones/{id}/recursos")
     suspend fun recursos(@Path("id") idSesion: Int): List<RecursoDto>
+
+    @POST("api/sesiones/{id}/recursos/enlace")
+    suspend fun compartirEnlace(@Path("id") idSesion: Int, @Body datos: NuevoEnlaceRequest): RecursoDto
+
+    @POST("api/sesiones/{id}/recursos/codigo")
+    suspend fun compartirCodigo(@Path("id") idSesion: Int, @Body datos: NuevoCodigoRequest): RecursoDto
+
+    @Multipart
+    @POST("api/sesiones/{id}/recursos/archivo")
+    suspend fun compartirArchivo(
+        @Path("id") idSesion: Int,
+        @Part archivo: MultipartBody.Part,
+        @Part("titulo") titulo: RequestBody,
+    ): RecursoDto
+
+    @DELETE("api/recursos/{id}")
+    suspend fun eliminarRecurso(@Path("id") id: Int): retrofit2.Response<Unit>
 }

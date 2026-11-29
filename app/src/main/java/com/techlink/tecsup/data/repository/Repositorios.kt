@@ -11,7 +11,10 @@ import com.techlink.tecsup.data.remote.SesionHistorialDto
 import kotlinx.serialization.builtins.ListSerializer
 import com.techlink.tecsup.data.remote.CalificarRequest
 import com.techlink.tecsup.data.remote.MarcarMetaRequest
+import com.techlink.tecsup.data.remote.PerfilDto
 import com.techlink.tecsup.data.remote.NuevaConsultaRequest
+import com.techlink.tecsup.data.remote.NuevoCodigoRequest
+import com.techlink.tecsup.data.remote.NuevoEnlaceRequest
 import com.techlink.tecsup.data.remote.NuevaRespuestaRequest
 import com.techlink.tecsup.data.remote.PerfilRequest
 import com.techlink.tecsup.data.remote.ChatAgenteRequest
@@ -30,10 +33,16 @@ import java.io.IOException
 
 // HU-32: ver y editar el perfil, cambiar o quitar la foto.
 class PerfilRepository(private val api: TechLinkApi) {
-    suspend fun obtener() = llamar { api.perfil() }
-    suspend fun guardar(datos: PerfilRequest) = llamar { api.guardarPerfil(datos) }
-    suspend fun quitarFoto() = llamar { api.quitarFoto() }
-    suspend fun subirFoto(bytes: ByteArray, tipo: String) = llamar {
+    // Mi perfil más reciente. Lo leen la barra de arriba y el menú lateral, así mi foto se actualiza en cuanto la cambio.
+    private val _mio = kotlinx.coroutines.flow.MutableStateFlow<PerfilDto?>(null)
+    val mio: kotlinx.coroutines.flow.StateFlow<PerfilDto?> = _mio
+
+    private suspend fun recordar(llamada: suspend () -> PerfilDto): PerfilDto = llamar { llamada() }.also { _mio.value = it }
+
+    suspend fun obtener() = recordar { api.perfil() }
+    suspend fun guardar(datos: PerfilRequest) = recordar { api.guardarPerfil(datos) }
+    suspend fun quitarFoto() = recordar { api.quitarFoto() }
+    suspend fun subirFoto(bytes: ByteArray, tipo: String) = recordar {
         val cuerpo = bytes.toRequestBody(tipo.toMediaType())
         api.subirFoto(MultipartBody.Part.createFormData("foto", "foto", cuerpo))
     }
@@ -153,6 +162,40 @@ class ForoRepository(private val api: TechLinkApi) {
 class RecursosRepository(private val api: TechLinkApi, private val cliente: OkHttpClient, private val carpeta: File) {
     suspend fun lista(idSesion: Int) = llamar { api.recursos(idSesion) }
 
+    // El mentor comparte recursos con sus estudiantes (archivo hasta 10 MB, enlace o fragmento de código).
+    suspend fun compartirEnlace(idSesion: Int, titulo: String, descripcion: String, url: String) =
+        llamar { api.compartirEnlace(idSesion, NuevoEnlaceRequest(titulo.trim(), descripcion.trim().ifEmpty { null }, url.trim())) }
+
+    suspend fun compartirCodigo(idSesion: Int, titulo: String, lenguaje: String, codigo: String) =
+        llamar { api.compartirCodigo(idSesion, NuevoCodigoRequest(titulo.trim(), null, lenguaje.trim().ifEmpty { "texto" }, codigo)) }
+
+    suspend fun compartirArchivo(idSesion: Int, bytes: ByteArray, nombre: String, tipo: String, titulo: String) = llamar {
+        val cuerpo = bytes.toRequestBody(tipo.toMediaType())
+        api.compartirArchivo(
+            idSesion,
+            MultipartBody.Part.createFormData("archivo", nombre, cuerpo),
+            titulo.trim().ifEmpty { nombre }.toRequestBody("text/plain".toMediaType()),
+        )
+    }
+
+    suspend fun eliminar(id: Int) { llamar { api.eliminarRecurso(id) } }
+
+    /** Baja cualquier archivo del servidor (por ejemplo la constancia en PDF) a la carpeta temporal y lo devuelve listo para abrir. */
+    suspend fun descargarRuta(ruta: String, nombre: String): File = withContext(Dispatchers.IO) {
+        try {
+            carpeta.mkdirs()
+            val destino = File(carpeta, nombre)
+            val peticion = Request.Builder().url("${BuildConfig.API_URL.trimEnd('/')}/$ruta").build()
+            cliente.newCall(peticion).execute().use { respuesta ->
+                if (!respuesta.isSuccessful) throw MensajeError("No se pudo descargar el archivo (código ${respuesta.code}).")
+                destino.outputStream().use { salida -> (respuesta.body ?: throw MensajeError("El archivo llegó vacío.")).byteStream().copyTo(salida) }
+            }
+            destino
+        } catch (e: IOException) {
+            throw SinConexion()
+        }
+    }
+
     /** Baja el archivo a la carpeta temporal de la app y devuelve el archivo listo para abrir. */
     suspend fun descargar(idRecurso: Int, nombre: String): File = withContext(Dispatchers.IO) {
         try {
@@ -168,4 +211,55 @@ class RecursosRepository(private val api: TechLinkApi, private val cliente: OkHt
             throw MensajeError("No se pudo descargar el archivo. Revisa tu conexión.")
         }
     }
+}
+
+// Ser mentor (estudiante) y postular a más cursos (mentor): estado de la postulación y envío del comprobante.
+class PostulacionRepository(private val api: TechLinkApi) {
+    suspend fun estado(esMentor: Boolean) = llamar { if (esMentor) api.miPostulacionDeMentor() else api.miPostulacion() }
+
+    suspend fun enviar(esMentor: Boolean, bytes: ByteArray, nombre: String, tipo: String, cursoIds: List<Int>, comentario: String) = llamar {
+        val partes = buildList {
+            add(MultipartBody.Part.createFormData("archivo", nombre, bytes.toRequestBody(tipo.toMediaType())))
+            cursoIds.forEach { add(MultipartBody.Part.createFormData("cursoIds", it.toString())) }
+            if (comentario.isNotBlank()) add(MultipartBody.Part.createFormData("comentario", comentario.trim()))
+        }
+        if (esMentor) api.postularMasCursos(partes) else api.postular(partes)
+    }
+}
+
+// Centro de ayuda, calendario, metas del mentor, perfil de mentor y estadísticas.
+class AyudaRepository(private val api: TechLinkApi) {
+    suspend fun buscar(texto: String?) = llamar { api.ayuda(texto?.takeIf { it.isNotBlank() }) }
+}
+
+class CalendarioRepository(private val api: TechLinkApi) {
+    suspend fun eventos(desde: String, hasta: String) = llamar { api.calendario(desde, hasta) }
+}
+
+class MetasMentorRepository(private val api: TechLinkApi) {
+    suspend fun obtener() = llamar { api.metasDelMentor() }
+    suspend fun crear(datos: com.techlink.tecsup.data.remote.NuevaMetaRequest) = llamar { api.crearMeta(datos) }
+    suspend fun quitar(id: Int) { llamar { api.quitarMeta(id) } }
+}
+
+class PerfilMentorRepository(private val api: TechLinkApi) {
+    suspend fun obtener() = llamar { api.perfilDeMentorPropio() }
+    suspend fun guardar(datos: com.techlink.tecsup.data.remote.PerfilMentorRequest) = llamar { api.guardarPerfilDeMentor(datos) }
+}
+
+class EstadisticasRepository(private val api: TechLinkApi, private val descargas: RecursosRepository) {
+    suspend fun estadisticas(meses: Int) = llamar { api.estadisticas(meses) }
+    suspend fun constancia() = llamar { api.constancia() }
+    suspend fun descargarConstancia() = descargas.descargarRuta("api/mentor/constancia/pdf?descargar=true", "constancia-techlink.pdf")
+}
+
+// Las conversaciones con LlamaLink se guardan en el celular, una lista por usuario (como en la web, que las guarda en el navegador).
+class ChatsAgenteRepository(private val cache: CacheLocal) {
+    private val serializador = kotlinx.serialization.builtins.ListSerializer(com.techlink.tecsup.data.remote.ChatGuardado.serializer())
+
+    suspend fun cargar(usuarioId: Int): List<com.techlink.tecsup.data.remote.ChatGuardado> =
+        cache.leer("chats:$usuarioId")?.let { runCatching { ApiFactory.json.decodeFromString(serializador, it) }.getOrNull() }.orEmpty()
+
+    suspend fun guardar(usuarioId: Int, lista: List<com.techlink.tecsup.data.remote.ChatGuardado>) =
+        cache.guardar("chats:$usuarioId", ApiFactory.json.encodeToString(serializador, lista.take(30)))
 }

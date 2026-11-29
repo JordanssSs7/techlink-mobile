@@ -5,6 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.provider.CalendarContract
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -141,21 +146,31 @@ fun CharlasScreen(viewModel: CharlasViewModel) {
 
 @Composable
 private fun Lista(charlas: List<CharlaDto>, ocupado: Boolean, viewModel: CharlasViewModel, alCalendario: (CharlaDto) -> Unit) {
-    LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val forma = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+    LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items(charlas, key = { it.id }) { c ->
-            Tarjeta {
-                Text(c.nombre, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                if (!c.tematica.isNullOrBlank()) Text(c.tematica, fontSize = 12.sp, color = Plomo600)
-                Text("${fechaLarga(c.fecha)} · ${hora(c.horaInicio)} - ${hora(c.horaFin)}", fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-                FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (!c.curso.isNullOrBlank()) Etiqueta(c.curso)
-                    if (c.inscrito) Etiqueta("Inscrito")
+            Column(Modifier.fillMaxWidth().clip(forma).background(androidx.compose.ui.graphics.Color.White).border(1.dp, com.techlink.tecsup.ui.theme.Plomo200, forma)) {
+                // Foto de la charla, la que sube el administrador (igual que en la web)
+                if (!c.imagen.isNullOrBlank()) {
+                    coil3.compose.SubcomposeAsyncImage(
+                        model = c.imagen, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().height(120.dp), error = {}, loading = {},
+                    )
                 }
-                if (!c.razon.isNullOrBlank()) Text(c.razon, fontSize = 11.sp, color = Plomo600, modifier = Modifier.padding(top = 6.dp))
-                FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (c.inscrito) BotonBorde("Anular inscripción", { viewModel.anular(c) }, habilitado = !ocupado, peligro = true)
-                    else if (c.vigente) BotonBorde("Inscribirme", { viewModel.inscribirse(c) }, habilitado = !ocupado)
-                    BotonBorde("Agregar al calendario", { alCalendario(c) })
+                Column(Modifier.padding(12.dp)) {
+                    Text(c.nombre, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    if (!c.tematica.isNullOrBlank()) Text(c.tematica, fontSize = 11.sp, color = Plomo600)
+                    Text("${fechaLarga(c.fecha)} · ${hora(c.horaInicio)} - ${hora(c.horaFin)}", fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                    FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (!c.curso.isNullOrBlank()) Etiqueta(c.curso)
+                        if (c.inscrito) Etiqueta("Inscrito")
+                    }
+                    if (!c.razon.isNullOrBlank()) Text(c.razon, fontSize = 11.sp, color = Plomo600, modifier = Modifier.padding(top = 6.dp))
+                    FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (c.inscrito) BotonBorde("Anular inscripción", { viewModel.anular(c) }, habilitado = !ocupado, peligro = true)
+                        else if (c.vigente) BotonBorde("Inscribirme", { viewModel.inscribirse(c) }, habilitado = !ocupado)
+                        BotonBorde("Al calendario", { alCalendario(c) })
+                    }
                 }
             }
         }
