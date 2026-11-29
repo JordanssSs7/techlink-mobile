@@ -26,9 +26,16 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
@@ -105,6 +112,10 @@ class EventosEnVivo(
 ) {
     private var tarea: Job? = null
 
+    // Quién tiene la aplicación abierta ahora mismo (se actualiza en vivo): sirve para el punto verde "activo".
+    private val _enLinea = MutableStateFlow<Set<Int>>(emptySet())
+    val enLinea: StateFlow<Set<Int>> = _enLinea.asStateFlow()
+
     fun iniciar() {
         if (tarea?.isActive == true) return
         tarea = alcance.launch {
@@ -116,13 +127,21 @@ class EventosEnVivo(
                     val url = BuildConfig.API_URL.trimEnd('/').replaceFirst("http", "ws") + "/ws/eventos?ticket=$ticket"
                     val ws = socket.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
                         override fun onMessage(webSocket: WebSocket, text: String) {
-                            val tipo = runCatching { Json.parseToJsonElement(text).jsonObject["t"]?.jsonPrimitive?.content }.getOrNull()
-                            if (tipo == "notificacion") alcance.launch { alAvisar() }
+                            val json = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
+                            when (json["t"]?.jsonPrimitive?.content) {
+                                "notificacion" -> alcance.launch { alAvisar() }
+                                "presencia-inicial" -> _enLinea.value = json["enLinea"]?.jsonArray?.mapNotNull { it.jsonPrimitive.intOrNull }?.toSet().orEmpty()
+                                "presencia" -> {
+                                    val id = json["id"]?.jsonPrimitive?.intOrNull ?: return
+                                    val conectado = json["enLinea"]?.jsonPrimitive?.booleanOrNull ?: false
+                                    _enLinea.update { if (conectado) it + id else it - id }
+                                }
+                            }
                         }
                         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { cierre.complete(Unit) }
                         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { cierre.complete(Unit) }
                     })
-                    try { cierre.await() } finally { ws.cancel() }
+                    try { cierre.await() } finally { ws.cancel(); _enLinea.value = emptySet() }
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
                 }

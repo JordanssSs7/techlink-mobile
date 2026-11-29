@@ -18,6 +18,7 @@ data class MetaDto(
     val titulo: String,
     val curso: String? = null,
     val mentor: String? = null,
+    val estudiante: String? = null,
     val fechaEntrega: String? = null,
     val completada: Boolean = false,
     val atrasada: Boolean = false,
@@ -53,6 +54,7 @@ data class CharlaDto(
     val razon: String? = null,
     val inscrito: Boolean = false,
     val vigente: Boolean = true,
+    val imagen: String? = null, // foto de la charla que sube el administrador (llega como imagen en texto)
 )
 
 @Serializable
@@ -125,4 +127,12 @@ data class RecursoDto(
     val tipoContenido: String? = null,
     val tamanoBytes: Int? = null,
     val fecha: String? = null,
+    val puedeEliminar: Boolean = false,
 )
+
+// Lo que el mentor comparte en una sesión (HU-18 de la web).
+@Serializable
+data class NuevoEnlaceRequest(val titulo: String, val descripcion: String? = null, val url: String)
+
+@Serializable
+data class NuevoCodigoRequest(val titulo: String, val descripcion: String? = null, val lenguaje: String, val codigo: String)

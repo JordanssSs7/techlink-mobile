@@ -14,6 +14,12 @@ import com.techlink.tecsup.data.local.CacheLocal
 import com.techlink.tecsup.data.local.SesionStore
 import com.techlink.tecsup.data.remote.ApiFactory
 import com.techlink.tecsup.data.repository.AuthRepository
+import com.techlink.tecsup.data.repository.AyudaRepository
+import com.techlink.tecsup.data.repository.CalendarioRepository
+import com.techlink.tecsup.data.repository.EstadisticasRepository
+import com.techlink.tecsup.data.repository.MetasMentorRepository
+import com.techlink.tecsup.data.repository.PerfilMentorRepository
+import com.techlink.tecsup.data.repository.PostulacionRepository
 import com.techlink.tecsup.data.repository.CharlasRepository
 import com.techlink.tecsup.data.repository.ChatRepository
 import com.techlink.tecsup.data.repository.ForoRepository
@@ -48,6 +54,13 @@ class AppContainer(private val app: Application) {
     val foro = ForoRepository(conexion.api)
     val recursos = RecursosRepository(conexion.api, conexion.cliente, java.io.File(app.cacheDir, "recursos"))
     val chat = ChatRepository(conexion.api, conexion.cliente)
+    val postulacion = PostulacionRepository(conexion.api)
+    val chatsAgente = com.techlink.tecsup.data.repository.ChatsAgenteRepository(cache)
+    val ayuda = AyudaRepository(conexion.api)
+    val calendario = CalendarioRepository(conexion.api)
+    val metasMentor = MetasMentorRepository(conexion.api)
+    val perfilMentor = PerfilMentorRepository(conexion.api)
+    val estadisticas = EstadisticasRepository(conexion.api, recursos)
     val avisos = AvisosRepository(conexion.api, almacen, app)
     val eventos = EventosEnVivo(conexion.cliente, conexion.api, alcance) { avisos.revisar() }
 
