@@ -1,7 +1,6 @@
 package com.techlink.tecsup.ui.home
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -23,7 +22,6 @@ enum class Seccion(val ruta: String, val titulo: String, val icono: ImageVector)
     Metas("metas", "Metas", Icons.Outlined.Flag),
     Estadisticas("estadisticas", "Estadísticas", Icons.Outlined.BarChart),
     Foro("foro", "Foro", Icons.Outlined.ChatBubbleOutline),
-    Asistente("asistente", "LlamaLink", Icons.Outlined.AutoAwesome),
     Perfil("perfil", "Perfil", Icons.Outlined.Person),
 }
 
@@ -37,6 +35,6 @@ fun menuDe(rol: String): MenuPorRol = when (rol) {
     )
     else -> MenuPorRol(
         principales = listOf(Seccion.Inicio, Seccion.Mentores, Seccion.Sesiones, Seccion.Perfil),
-        mas = listOf(Seccion.Asistente, Seccion.Charlas, Seccion.Calendario, Seccion.Metas, Seccion.Foro),
+        mas = listOf(Seccion.Charlas, Seccion.Calendario, Seccion.Metas, Seccion.Foro),
     )
 }
