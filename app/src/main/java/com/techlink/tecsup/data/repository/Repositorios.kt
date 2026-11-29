@@ -7,7 +7,6 @@ import com.techlink.tecsup.data.remote.ApiFactory
 import com.techlink.tecsup.data.remote.MetaActualizadaDto
 import com.techlink.tecsup.data.remote.MetaDto
 import com.techlink.tecsup.data.remote.MetasDto
-import com.techlink.tecsup.data.remote.ProgresoDto
 import com.techlink.tecsup.data.remote.SesionHistorialDto
 import kotlinx.serialization.builtins.ListSerializer
 import com.techlink.tecsup.data.remote.CalificarRequest
@@ -15,7 +14,8 @@ import com.techlink.tecsup.data.remote.MarcarMetaRequest
 import com.techlink.tecsup.data.remote.NuevaConsultaRequest
 import com.techlink.tecsup.data.remote.NuevaRespuestaRequest
 import com.techlink.tecsup.data.remote.PerfilRequest
-import com.techlink.tecsup.data.remote.RecomendacionRequest
+import com.techlink.tecsup.data.remote.ChatAgenteRequest
+import com.techlink.tecsup.data.remote.MensajeAgenteDto
 import com.techlink.tecsup.data.remote.ReprogramarRequest
 import com.techlink.tecsup.data.remote.TechLinkApi
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +44,7 @@ class MentoresRepository(private val api: TechLinkApi) {
     suspend fun cursos() = llamar { api.cursos() }
     suspend fun buscar(cursoId: Int?, calificacionMinima: Double?) =
         llamar { api.buscarMentores(cursoId = cursoId, calificacionMinima = calificacionMinima) }
-    suspend fun recomendar(datos: RecomendacionRequest) = llamar { api.recomendar(datos) }
+    suspend fun chatear(mensajes: List<MensajeAgenteDto>) = llamar { api.chatAgente(ChatAgenteRequest(mensajes)) }
     suspend fun perfil(idMentor: Int) = llamar { api.perfilDeMentor(idMentor) }
 }
 

@@ -1,5 +1,8 @@
 package com.techlink.tecsup.ui.home
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,10 +29,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +48,9 @@ import com.techlink.tecsup.data.remote.UsuarioSesion
 import com.techlink.tecsup.ui.chat.ChatScreen
 import com.techlink.tecsup.ui.chat.ChatViewModel
 import com.techlink.tecsup.ui.agendar.AgendarScreen
+import com.techlink.tecsup.ui.agente.AgenteChatPanel
+import com.techlink.tecsup.ui.agente.AgenteViewModel
+import com.techlink.tecsup.ui.agente.BotonLlama
 import com.techlink.tecsup.ui.agendar.AgendarViewModel
 import com.techlink.tecsup.ui.charlas.CharlasScreen
 import com.techlink.tecsup.ui.charlas.CharlasViewModel
@@ -62,8 +66,6 @@ import com.techlink.tecsup.ui.recursos.RecursosViewModel
 import com.techlink.tecsup.ui.common.Tarjeta
 import com.techlink.tecsup.ui.common.contenedor
 import com.techlink.tecsup.ui.common.vm
-import com.techlink.tecsup.ui.mentores.AsistenteScreen
-import com.techlink.tecsup.ui.mentores.AsistenteViewModel
 import com.techlink.tecsup.ui.mentores.MentorPerfilScreen
 import com.techlink.tecsup.ui.mentores.MentorPerfilViewModel
 import com.techlink.tecsup.ui.mentores.MentoresScreen
@@ -88,6 +90,8 @@ fun HomeScreen(usuario: UsuarioSesion, destinoInicial: String? = null, onCerrarS
     val esMentor = usuario.rol == "MENTOR"
     val actual = navegador.currentBackStackEntryAsState().value?.destination?.route
     var masAbierto by remember { mutableStateOf(false) }
+    var agenteAbierto by remember { mutableStateOf(false) }
+    val agente = vm("agente") { AgenteViewModel(app.mentores) }
 
     fun ir(seccion: Seccion) = navegador.navigate(seccion.ruta) {
         popUpTo(Seccion.Inicio.ruta)
@@ -125,6 +129,17 @@ fun HomeScreen(usuario: UsuarioSesion, destinoInicial: String? = null, onCerrarS
                 onEnviar = { estrellas, comentario -> pendientes.calificar(estrellas, comentario) {} },
             )
         }
+    }
+
+    // HU-33: LlamaLink, el agente de IA, solo para estudiantes. Sus recomendaciones llevan al perfil del mentor o a agendar.
+    if (!esMentor && agenteAbierto) {
+        AgenteChatPanel(
+            viewModel = agente,
+            nombre = usuario.nombres.substringBefore(' '),
+            onCerrar = { agenteAbierto = false },
+            onVerMentor = { agenteAbierto = false; navegador.navigate("mentor/$it") },
+            onAgendar = { agenteAbierto = false; navegador.navigate("agendar/$it") },
+        )
     }
 
     Scaffold(
@@ -167,21 +182,18 @@ fun HomeScreen(usuario: UsuarioSesion, destinoInicial: String? = null, onCerrarS
             }
         },
     ) { margen ->
+        Box(Modifier.padding(margen)) {
         NavHost(
             navController = navegador,
             startDestination = Seccion.Inicio.ruta,
-            modifier = Modifier.padding(margen),
         ) {
             composable(Seccion.Inicio.ruta) {
-                InicioScreen(usuario, esMentor) { ir(it) }
+                InicioScreen(usuario, esMentor, abrirAgente = { agenteAbierto = true }) { ir(it) }
             }
 
             // HU-33: buscar mentores y recomendaciones de la IA
             composable(Seccion.Mentores.ruta) {
                 MentoresScreen(vm { MentoresViewModel(app.mentores) }) { navegador.navigate("mentor/$it") }
-            }
-            composable(Seccion.Asistente.ruta) {
-                AsistenteScreen(vm { AsistenteViewModel(app.mentores) }) { navegador.navigate("mentor/$it") }
             }
 
             // HU-34: perfil del mentor
@@ -261,12 +273,19 @@ fun HomeScreen(usuario: UsuarioSesion, destinoInicial: String? = null, onCerrarS
                 composable(s.ruta) { Proximamente(s) }
             }
         }
+
+        // El botón de LlamaLink flota sobre las pantallas principales del estudiante.
+        val enPrincipal = actual != null && !actual.startsWith("chat") && !actual.startsWith("agendar") && !actual.startsWith("foro/") && !actual.startsWith("recursos")
+        if (!esMentor && enPrincipal) {
+            BotonLlama({ agenteAbierto = true }, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp))
+        }
+        }
     }
 }
 
 // Inicio: saludo y accesos rápidos a lo más usado de cada rol.
 @Composable
-private fun InicioScreen(usuario: UsuarioSesion, esMentor: Boolean, irA: (Seccion) -> Unit) {
+private fun InicioScreen(usuario: UsuarioSesion, esMentor: Boolean, abrirAgente: () -> Unit, irA: (Seccion) -> Unit) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -277,7 +296,7 @@ private fun InicioScreen(usuario: UsuarioSesion, esMentor: Boolean, irA: (Seccio
             Atajo("Mi perfil", "Cuenta quién eres a los estudiantes.") { irA(Seccion.Perfil) }
         } else {
             Atajo("Buscar un mentor", "Filtra por curso y calificación.") { irA(Seccion.Mentores) }
-            Atajo("LlamaLink", "Te recomiendo al mejor mentor según tus cursos y horario.") { irA(Seccion.Asistente) }
+            Atajo("LlamaLink", "Cuéntame qué necesitas y te recomiendo al mejor mentor.") { abrirAgente() }
             Atajo("Mis sesiones", "Reprograma, cancela o califica tus mentorías.") { irA(Seccion.Sesiones) }
             Atajo("Metas", "Marca tus metas de la semana y mira tu avance.") { irA(Seccion.Metas) }
             Atajo("Charlas", "Inscríbete y agrégalas al calendario de tu celular.") { irA(Seccion.Charlas) }
