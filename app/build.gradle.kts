@@ -88,3 +88,28 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
+// Con un celular conectado por USB, la app llega al servidor de la laptop por un "puente" (adb reverse) que se pierde cada vez
+// que se reinicia adb o se desconecta el cable. Esta tarea lo vuelve a crear cada vez que se instala la app (botón Run),
+// así ya no hay que hacerlo a mano. Solo actúa si API_URL apunta a localhost; si no hay celular, no pasa nada.
+val urlDeLaApi: String = local.getProperty("API_URL", "http://10.0.2.2:8080")
+val puertoDeLaApi: String = urlDeLaApi.substringAfter("//").substringAfter(":", "8080").takeWhile { it.isDigit() }.ifEmpty { "8080" }
+val rutaDeAdb: String? = local.getProperty("sdk.dir")?.let {
+    File(it, "platform-tools/adb" + if (System.getProperty("os.name").startsWith("Windows")) ".exe" else "").takeIf { f -> f.exists() }?.absolutePath
+}
+val usaPuente = urlDeLaApi.contains("localhost") || urlDeLaApi.contains("127.0.0.1")
+
+val puenteConLaptop = tasks.register("puenteConLaptop") {
+    group = "techlink"
+    description = "Crea el puente adb reverse hacia el servidor de la laptop"
+    val adb = rutaDeAdb
+    val puerto = puertoDeLaApi
+    val activo = usaPuente
+    doLast {
+        if (activo && adb != null) {
+            runCatching { ProcessBuilder(adb, "reverse", "tcp:$puerto", "tcp:$puerto").redirectErrorStream(true).start().waitFor() }
+        }
+    }
+}
+tasks.configureEach {
+    if (name == "installDebug") finalizedBy(puenteConLaptop)
+}

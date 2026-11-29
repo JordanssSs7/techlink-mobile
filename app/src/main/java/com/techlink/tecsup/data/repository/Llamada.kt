@@ -1,5 +1,6 @@
 package com.techlink.tecsup.data.repository
 
+import com.techlink.tecsup.BuildConfig
 import com.techlink.tecsup.data.remote.ApiFactory
 import com.techlink.tecsup.data.remote.ErrorApi
 import retrofit2.HttpException
@@ -9,7 +10,11 @@ import java.io.IOException
 open class MensajeError(mensaje: String) : Exception(mensaje)
 
 /** No hay internet (o el servidor no responde): es el caso en que se muestran los datos guardados en el celular. */
-class SinConexion : MensajeError("No se pudo conectar con el servidor. Revisa tu conexión.")
+class SinConexion : MensajeError(
+    "No se pudo conectar con el servidor. Revisa tu conexión." +
+        // En desarrollo se muestra a qué dirección intentó llegar la app, para saber qué falla.
+        if (BuildConfig.DEBUG) " (${BuildConfig.API_URL})" else "",
+)
 
 /** Datos listos para mostrar; desdeCache = true cuando vienen del celular porque no había internet. */
 class Cacheado<T>(val datos: T, val desdeCache: Boolean)

@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 // Cada sección de la app. Las que ve cada rol salen de las mismas que tiene la web.
 enum class Seccion(val ruta: String, val titulo: String, val icono: ImageVector) {
     Inicio("inicio", "Inicio", Icons.Outlined.Home),
-    Sesiones("sesiones", "Mis sesiones", Icons.Outlined.EventNote),
+    Sesiones("sesiones", "Sesiones", Icons.Outlined.EventNote),
     Mentores("mentores", "Mentores", Icons.Outlined.People),
     Charlas("charlas", "Charlas", Icons.Outlined.Videocam),
     Calendario("calendario", "Calendario", Icons.Outlined.CalendarMonth),
