@@ -5,18 +5,19 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +64,8 @@ import com.techlink.tecsup.ui.common.vm
 import com.techlink.tecsup.ui.foro.ForoDetalleScreen
 import com.techlink.tecsup.ui.foro.ForoDetalleViewModel
 import com.techlink.tecsup.ui.foro.ForoScreen
+import com.techlink.tecsup.ui.foro.PerfilUsuarioScreen
+import com.techlink.tecsup.ui.foro.PerfilUsuarioViewModel
 import com.techlink.tecsup.ui.foro.ForoViewModel
 import com.techlink.tecsup.ui.mentores.MentorPerfilScreen
 import com.techlink.tecsup.ui.mentores.MentorPerfilViewModel
@@ -74,14 +77,15 @@ import com.techlink.tecsup.ui.perfil.PerfilScreen
 import com.techlink.tecsup.ui.perfil.PerfilViewModel
 import com.techlink.tecsup.ui.recursos.RecursosScreen
 import com.techlink.tecsup.ui.recursos.RecursosViewModel
-import com.techlink.tecsup.ui.sesiones.CalificarDialog
-import com.techlink.tecsup.ui.sesiones.PendientesViewModel
+import com.techlink.tecsup.ui.sesiones.CalificacionObligatoria
+import com.techlink.tecsup.ui.sesiones.CalificacionObligatoriaViewModel
 import com.techlink.tecsup.ui.sesiones.SesionesScreen
 import com.techlink.tecsup.ui.sesiones.SesionesViewModel
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 
-private const val RUTA_MENTOR = "mentor/{id}"
-private const val RUTA_AGENDAR = "agendar/{id}?sesion={sesion}"
+private const val RUTA_MENTOR = "mentor/{id}?curso={curso}"
+private const val RUTA_AGENDAR = "agendar/{id}?sesion={sesion}&curso={curso}&nombreCurso={nombreCurso}"
 
 // Título de la barra de arriba según la pantalla en la que se está.
 private fun tituloDe(ruta: String?): String = when {
@@ -89,6 +93,7 @@ private fun tituloDe(ruta: String?): String = when {
     ruta == RUTA_MENTOR -> "Mentor"
     ruta == RUTA_AGENDAR -> "Agendar"
     ruta.startsWith("foro/") -> "Consulta"
+    ruta.startsWith("usuario/") -> "Perfil"
     ruta.startsWith("chat") -> "Chat"
     ruta.startsWith("recursos") -> "Recursos"
     else -> Seccion.entries.firstOrNull { it.ruta == ruta }?.titulo ?: "TechLink"
@@ -96,6 +101,7 @@ private fun tituloDe(ruta: String?): String = when {
 
 // Pantalla principal después de iniciar sesión: menú lateral con todas las secciones del rol, barra flotante con las más usadas,
 // fondo de la web y la navegación entre pantallas.
+@OptIn(kotlinx.coroutines.FlowPreview::class)
 @Composable
 fun HomeScreen(usuario: UsuarioSesion, destinoInicial: String? = null, onCerrarSesion: () -> Unit) {
     val app = contenedor()
@@ -107,7 +113,34 @@ fun HomeScreen(usuario: UsuarioSesion, destinoInicial: String? = null, onCerrarS
     val agente = vm("agente") { AgenteViewModel(app.mentores, app.chatsAgente, usuario.id) }
     val enLinea by app.eventos.enLinea.collectAsState()
     val miPerfil by app.perfil.mio.collectAsState()
-    LaunchedEffect(Unit) { runCatching { app.perfil.obtener() } }
+    // Pulso de actualización: cada 15 segundos (con la app a la vista) y al instante cuando el servidor avisa de algo.
+    // Las pantallas lo usan para ponerse al día sin que toques nada; así lo que cambia en la web se ve aquí.
+    // Mi perfil (foto incluida) se lee en cada pulso; las fotos de los demás se renuevan al volver a la app y cada 2 minutos.
+    var versionFotos by remember { mutableStateOf("0") }
+    var pulso by remember { mutableStateOf(0) }
+    val ciclo = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(ciclo) {
+        ciclo.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            launch { app.eventos.avisosEnVivo.collect { pulso++; runCatching { app.perfil.obtener() } } }
+            // Cambios hechos en la web o por otras personas: las pantallas se actualizan casi al instante (varios avisos seguidos se juntan en uno).
+            launch { app.eventos.cambiosEnVivo.debounce(400).collect { pulso++ } }
+            // Cambio de foto en vivo (desde la web u otro celular): se renueva al instante, sin esperar al pulso.
+            launch {
+                app.eventos.fotosEnVivo.collect { idDeQuien ->
+                    versionFotos = System.currentTimeMillis().toString()
+                    if (idDeQuien == usuario.id) runCatching { app.perfil.obtener() }
+                }
+            }
+            var vuelta = 0
+            while (true) {
+                runCatching { app.perfil.obtener() }
+                if (vuelta % 8 == 0) versionFotos = System.currentTimeMillis().toString()
+                if (vuelta > 0) pulso++
+                vuelta++
+                kotlinx.coroutines.delay(15_000)
+            }
+        }
+    }
     val estadoMenu = rememberDrawerState(DrawerValue.Closed)
     val alcance = rememberCoroutineScope()
 
@@ -122,6 +155,7 @@ fun HomeScreen(usuario: UsuarioSesion, destinoInicial: String? = null, onCerrarS
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33 && !Avisos.puedeAvisar(contexto)) permisoAvisos.launch(Manifest.permission.POST_NOTIFICATIONS)
         app.avisos.revisar()
+        runCatching { com.techlink.tecsup.data.avisos.Push.registrar(app.api) }
     }
     DisposableEffect(Unit) {
         app.eventos.iniciar()
@@ -131,27 +165,23 @@ fun HomeScreen(usuario: UsuarioSesion, destinoInicial: String? = null, onCerrarS
         if (destinoInicial == "sesiones") ir(Seccion.Sesiones)
     }
 
+    // Con el celular de lado, la barra de abajo pasa a un riel a la izquierda (si no, ocupa media pantalla).
+    val horizontal = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+
     // Las pantallas internas cuentan como parte de la sección desde la que se abrieron.
     val seccionActiva: Seccion? = when {
         actual == RUTA_MENTOR || actual == RUTA_AGENDAR -> if (esMentor) Seccion.Sesiones else Seccion.Mentores
         actual == "postular" -> Seccion.MisDatos
-        actual != null && (actual.startsWith("foro/")) -> Seccion.Foro
+        actual != null && (actual.startsWith("foro/") || actual.startsWith("usuario/")) -> Seccion.Foro
         actual != null && (actual.startsWith("chat") || actual.startsWith("recursos")) -> Seccion.Sesiones
         else -> Seccion.entries.firstOrNull { it.ruta == actual }
     }
 
-    // HU-38: al entrar, el estudiante califica las sesiones que ya terminaron.
-    if (!esMentor) {
-        val pendientes = vm("pendientes") { PendientesViewModel(app.sesiones) }
-        val pendiente by pendientes.pendiente.collectAsState()
-        pendiente?.let { p ->
-            CalificarDialog(
-                titulo = "¿Cómo te fue con ${p.contraparte}?",
-                onCancelar = pendientes::ahoraNo,
-                onEnviar = { estrellas, comentario -> pendientes.calificar(estrellas, comentario) {} },
-            )
-        }
-    }
+    // Calificar es obligatorio al terminar una sesión: el estudiante califica a su mentor y el mentor le pone nota al estudiante.
+    // La ventana no se puede cerrar; la sala de la sesión no se tapa (si la reunión se alarga, espera).
+    val calificaciones = vm("calificaciones") { CalificacionObligatoriaViewModel(app.sesiones, esMentor) }
+    LaunchedEffect(pulso) { calificaciones.cargar() }
+    if (actual?.startsWith("chat") != true) CalificacionObligatoria(calificaciones, esMentor)
 
     // HU-33: LlamaLink, el agente de IA, solo para estudiantes. Sus recomendaciones llevan al perfil del mentor o a agendar.
     if (!esMentor && agenteAbierto) {
@@ -164,7 +194,7 @@ fun HomeScreen(usuario: UsuarioSesion, destinoInicial: String? = null, onCerrarS
         )
     }
 
-    CompositionLocalProvider(LocalEnLinea provides enLinea) {
+    CompositionLocalProvider(LocalEnLinea provides enLinea, com.techlink.tecsup.ui.common.LocalVersionFotos provides versionFotos, com.techlink.tecsup.ui.common.LocalPulso provides pulso) {
         ModalNavigationDrawer(
             drawerState = estadoMenu,
             drawerContent = {
@@ -172,7 +202,7 @@ fun HomeScreen(usuario: UsuarioSesion, destinoInicial: String? = null, onCerrarS
                     usuario = usuario,
                     tieneFoto = miPerfil?.tieneFoto ?: true,
                     versionFoto = miPerfil?.fotoActualizada,
-                    secciones = menu.lateral,
+                    secciones = menu.lateral.filter { it !in menu.barra }, // lo que ya está en la barra de abajo no se repite aquí
                     activa = seccionActiva,
                     onElegir = { alcance.launch { estadoMenu.close() }; ir(it) },
                     onCerrarSesion = { alcance.launch { estadoMenu.close() }; onCerrarSesion() },
@@ -193,9 +223,11 @@ fun HomeScreen(usuario: UsuarioSesion, destinoInicial: String? = null, onCerrarS
                             onPerfil = { ir(Seccion.Perfil) },
                         )
                     },
-                    bottomBar = { BarraFlotante(menu.barra, seccionActiva) { ir(it) } },
+                    bottomBar = { if (!horizontal) BarraFlotante(menu.barra, seccionActiva) { ir(it) } },
                 ) { margen ->
-                    Box(Modifier.padding(margen)) {
+                    Row(Modifier.fillMaxSize().padding(margen)) {
+                    if (horizontal) RielLateral(menu.barra, seccionActiva) { ir(it) }
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
                         NavHost(navController = navegador, startDestination = Seccion.Inicio.ruta) {
                             composable(Seccion.Inicio.ruta) {
                                 InicioScreen(vm { InicioViewModel(app.sesiones, app.metas, esMentor) }, usuario, esMentor, abrirAgente = { agenteAbierto = true }) { ir(it) }
@@ -203,16 +235,20 @@ fun HomeScreen(usuario: UsuarioSesion, destinoInicial: String? = null, onCerrarS
 
                             // HU-33: buscar mentores
                             composable(Seccion.Mentores.ruta) {
-                                MentoresScreen(vm { MentoresViewModel(app.mentores) }) { navegador.navigate("mentor/$it") }
+                                MentoresScreen(vm { MentoresViewModel(app.mentores) }) { idMentor, curso -> navegador.navigate("mentor/$idMentor?curso=${curso ?: -1}") }
                             }
 
                             // HU-34: perfil del mentor
-                            composable(RUTA_MENTOR, arguments = listOf(navArgument("id") { type = NavType.IntType })) { entrada ->
+                            composable(
+                                RUTA_MENTOR,
+                                arguments = listOf(navArgument("id") { type = NavType.IntType }, navArgument("curso") { type = NavType.IntType; defaultValue = -1 }),
+                            ) { entrada ->
                                 val id = entrada.arguments?.getInt("id") ?: return@composable
+                                val cursoBuscado = entrada.arguments?.getInt("curso")?.takeIf { it > 0 }
                                 MentorPerfilScreen(
                                     viewModel = vm("mentor$id") { MentorPerfilViewModel(app.mentores, id) },
                                     onVolver = { navegador.popBackStack() },
-                                    onAgendar = { navegador.navigate("agendar/$it") },
+                                    onAgendar = { navegador.navigate("agendar/$it?curso=${cursoBuscado ?: -1}") },
                                 )
                             }
 
@@ -222,12 +258,16 @@ fun HomeScreen(usuario: UsuarioSesion, destinoInicial: String? = null, onCerrarS
                                 arguments = listOf(
                                     navArgument("id") { type = NavType.IntType },
                                     navArgument("sesion") { type = NavType.IntType; defaultValue = -1 },
+                                    navArgument("curso") { type = NavType.IntType; defaultValue = -1 },
+                                    navArgument("nombreCurso") { type = NavType.StringType; defaultValue = "" },
                                 ),
                             ) { entrada ->
                                 val id = entrada.arguments?.getInt("id") ?: return@composable
                                 val sesion = entrada.arguments?.getInt("sesion")?.takeIf { it > 0 }
+                                val cursoBuscado = entrada.arguments?.getInt("curso")?.takeIf { it > 0 }
+                                val nombreCurso = entrada.arguments?.getString("nombreCurso")?.takeIf { it.isNotBlank() }
                                 AgendarScreen(
-                                    viewModel = vm("agendar$id-$sesion") { AgendarViewModel(app.sesiones, app.mentores, id, sesion) },
+                                    viewModel = vm("agendar$id-$sesion-$cursoBuscado-$nombreCurso") { AgendarViewModel(app.sesiones, app.mentores, id, sesion, cursoBuscado, nombreCurso) },
                                     onVolver = { navegador.popBackStack() },
                                     onVerSesiones = { ir(Seccion.Sesiones) },
                                 )
@@ -239,6 +279,7 @@ fun HomeScreen(usuario: UsuarioSesion, destinoInicial: String? = null, onCerrarS
                                     viewModel = vm { SesionesViewModel(app.sesiones) },
                                     esMentor = esMentor,
                                     onReprogramar = { idMentor, idSesion -> navegador.navigate("agendar/$idMentor?sesion=$idSesion") },
+                                    onAgendarOtra = { idMentor, curso -> navegador.navigate("agendar/$idMentor?nombreCurso=${android.net.Uri.encode(curso.orEmpty())}") },
                                     onRecursos = { navegador.navigate("recursos/$it") },
                                     onChat = { navegador.navigate("chat/$it") },
                                 )
@@ -261,8 +302,8 @@ fun HomeScreen(usuario: UsuarioSesion, destinoInicial: String? = null, onCerrarS
                             composable(Seccion.Estadisticas.ruta) { EstadisticasScreen(vm { EstadisticasViewModel(app.estadisticas) }) }
 
                             // Ser mentor (estudiante) y postular a más cursos (mentor)
-                            composable(Seccion.SerMentor.ruta) { SerMentorScreen(vm("sermentor") { SerMentorViewModel(app.postulacion, app.mentores, false) }, false) }
-                            composable("postular") { SerMentorScreen(vm("postularmas") { SerMentorViewModel(app.postulacion, app.mentores, true) }, true) }
+                            composable(Seccion.SerMentor.ruta) { SerMentorScreen(vm("sermentor") { SerMentorViewModel(app.postulacion, app.mentores, false) }, false) { ir(Seccion.Inicio) } }
+                            composable("postular") { SerMentorScreen(vm("postularmas") { SerMentorViewModel(app.postulacion, app.mentores, true) }, true) { navegador.popBackStack() } }
 
                             // Mis datos de mentor: especialidad, fortalezas, cursos y disponibilidad
                             composable(Seccion.MisDatos.ruta) { PerfilMentorScreen(vm { PerfilMentorViewModel(app.perfilMentor) }) { navegador.navigate("postular") } }
@@ -279,13 +320,19 @@ fun HomeScreen(usuario: UsuarioSesion, destinoInicial: String? = null, onCerrarS
                             }
                             composable("foro/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { entrada ->
                                 val id = entrada.arguments?.getInt("id") ?: return@composable
-                                ForoDetalleScreen(vm("consulta$id") { ForoDetalleViewModel(app.foro, id) }) { navegador.popBackStack() }
+                                ForoDetalleScreen(vm("consulta$id") { ForoDetalleViewModel(app.foro, id) }, { navegador.popBackStack() }) { navegador.navigate("usuario/$it") }
+                            }
+
+                            // Perfil de quien escribió en el foro
+                            composable("usuario/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { entrada ->
+                                val id = entrada.arguments?.getInt("id") ?: return@composable
+                                PerfilUsuarioScreen(vm("usuario$id") { PerfilUsuarioViewModel(app.usuarios, id) }) { navegador.popBackStack() }
                             }
 
                             // HU-37: chat de la sesión
                             composable("chat/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { entrada ->
                                 val id = entrada.arguments?.getInt("id") ?: return@composable
-                                ChatScreen(vm("chat$id") { ChatViewModel(app.chat, id) }) { navegador.popBackStack() }
+                                ChatScreen(vm("chat$id") { ChatViewModel(app.chat, id, app.contexto) }) { navegador.popBackStack() }
                             }
 
                             // HU-44: recursos de una sesión
@@ -297,10 +344,11 @@ fun HomeScreen(usuario: UsuarioSesion, destinoInicial: String? = null, onCerrarS
                         }
 
                         // El botón de LlamaLink flota sobre las pantallas principales del estudiante, encima de la barra de abajo.
-                        val enPrincipal = actual != null && !actual.startsWith("chat") && !actual.startsWith("agendar") && !actual.startsWith("foro/") && !actual.startsWith("recursos")
+                        val enPrincipal = actual != null && !actual.startsWith("chat") && !actual.startsWith("agendar") && !actual.startsWith("foro/") && !actual.startsWith("usuario/") && !actual.startsWith("recursos")
                         if (!esMentor && enPrincipal) {
                             BotonLlama({ agenteAbierto = true }, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 10.dp))
                         }
+                    }
                     }
                 }
             }

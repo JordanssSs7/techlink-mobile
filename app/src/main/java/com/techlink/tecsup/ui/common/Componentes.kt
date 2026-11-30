@@ -1,7 +1,13 @@
 package com.techlink.tecsup.ui.common
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,7 +31,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.foundation.Image
@@ -159,7 +164,8 @@ fun Opcion(texto: String, elegida: Boolean, onClick: () -> Unit, modifier: Modif
     Box(
         modifier = modifier
             .clip(CircleShape)
-            .background(if (elegida) Tinta else Color.White)
+            .background(if (elegida) Tinta else Color(0xFFF1F1F4))
+            .border(1.dp, if (elegida) Tinta else Plomo200, CircleShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
@@ -217,6 +223,9 @@ fun AvisoSinConexion(modifier: Modifier = Modifier) {
 /** Quién está en línea ahora (ids de usuario). Lo entrega la pantalla principal y lo leen todos los avatares. */
 val LocalEnLinea = compositionLocalOf { emptySet<Int>() }
 
+/** Versión de las fotos de los demás: cambia cada cierto tiempo y al volver a la app, para que Coil no las deje viejas. */
+val LocalVersionFotos = compositionLocalOf { "0" }
+
 /**
  * Foto de perfil, igual que en la web. Sin foto (o mientras carga) se ven las iniciales sobre fondo negro.
  *  - esMentor: el aro dorado de TechLink rodea la foto de los mentores acreditados.
@@ -244,7 +253,7 @@ fun FotoPerfil(
     Box(Modifier.size(marco), contentAlignment = Alignment.Center) {
         Box(Modifier.size(tam).clip(CircleShape)) {
             if (tieneFoto) {
-                val url = "${BuildConfig.API_URL.trimEnd('/')}/api/usuarios/$idUsuario/foto" + (version?.let { "?v=$it" } ?: "")
+                val url = "${BuildConfig.API_URL.trimEnd('/')}/api/usuarios/$idUsuario/foto" + "?v=${version ?: LocalVersionFotos.current}"
                 SubcomposeAsyncImage(
                     model = url,
                     contentDescription = null,
@@ -292,4 +301,53 @@ fun EstadoChip(estado: String) {
     Box(Modifier.clip(CircleShape).background(fondo).padding(horizontal = 9.dp, vertical = 3.dp)) {
         Text(texto, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = color)
     }
+}
+
+/** "13:20:00" -> "1:20 p. m." (como en la web). */
+fun hora12(h: String): String {
+    val hh = h.substring(0, 2).toIntOrNull() ?: return h
+    val mm = h.substring(3, 5)
+    return "${if (hh % 12 == 0) 12 else hh % 12}:$mm ${if (hh < 12) "a. m." else "p. m."}"
+}
+
+/** Campo de texto bajo y redondeado (el de Material mide 56 dp de alto, demasiado para formularios largos). */
+@Composable
+fun CampoCompacto(
+    valor: String,
+    alCambiar: (String) -> Unit,
+    pista: String,
+    modifier: Modifier = Modifier,
+    minLineas: Int = 1,
+    maxLineas: Int = 1,
+) {
+    val forma = RoundedCornerShape(12.dp)
+    androidx.compose.foundation.text.BasicTextField(
+        value = valor,
+        onValueChange = alCambiar,
+        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = com.techlink.tecsup.ui.theme.JetBrainsMono, fontSize = 13.sp, color = Tinta),
+        singleLine = maxLineas == 1,
+        minLines = minLineas,
+        maxLines = maxLineas,
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(Tinta),
+        modifier = modifier.fillMaxWidth(),
+        decorationBox = { campo ->
+            Box(Modifier.fillMaxWidth().clip(forma).background(Color.White).border(1.dp, Plomo200, forma).padding(horizontal = 12.dp, vertical = 9.dp)) {
+                if (valor.isEmpty()) Text(pista, color = Plomo400, fontSize = 13.sp)
+                campo()
+            }
+        },
+    )
+}
+
+
+/** Se incrementa cada pocos segundos y cuando el servidor avisa de algo: las pantallas lo usan para ponerse al día. */
+val LocalPulso = compositionLocalOf { 0 }
+
+/** Vuelve a pedir los datos de la pantalla cada vez que late el pulso (no la primera vez: ya se cargó al abrirla). */
+@Composable
+fun AlLatir(accion: () -> Unit) {
+    val pulso = LocalPulso.current
+    val actual = androidx.compose.runtime.rememberUpdatedState(accion)
+    var primera by remember { mutableStateOf(true) }
+    LaunchedEffect(pulso) { if (primera) primera = false else actual.value() }
 }

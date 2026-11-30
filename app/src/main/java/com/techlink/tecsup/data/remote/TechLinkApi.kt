@@ -15,10 +15,24 @@ import retrofit2.http.Query
 
 // Todas las llamadas al servidor Spring Boot, agrupadas por historia de usuario.
 interface TechLinkApi {
-    // HU-31: sesión
-    @POST("api/auth/login")
-    suspend fun login(@Body datos: LoginRequest): LoginResponse
+    // Conversaciones con LlamaLink guardadas en el servidor (las mismas de la web)
+    @GET("api/agente/chats")
+    suspend fun chatsAgente(): List<ChatGuardado>
 
+    @PUT("api/agente/chats/{id}")
+    suspend fun guardarChatAgente(@Path("id") id: String, @Body chat: ChatGuardado): retrofit2.Response<Unit>
+
+    @DELETE("api/agente/chats/{id}")
+    suspend fun borrarChatAgente(@Path("id") id: String): retrofit2.Response<Unit>
+
+    // HU-39: celular registrado para recibir notificaciones push
+    @POST("api/dispositivos")
+    suspend fun registrarDispositivo(@Body datos: DispositivoRequest): retrofit2.Response<Unit>
+
+    @retrofit2.http.HTTP(method = "DELETE", path = "api/dispositivos", hasBody = true)
+    suspend fun quitarDispositivo(@Body datos: DispositivoRequest): retrofit2.Response<Unit>
+
+    // HU-31: sesión
     @POST("api/auth/google")
     suspend fun loginConGoogle(@Body datos: GoogleLoginRequest): LoginResponse
 
@@ -85,8 +99,16 @@ interface TechLinkApi {
     @POST("api/sesiones/{id}/calificacion")
     suspend fun calificar(@Path("id") id: Int, @Body datos: CalificarRequest): CalificacionDto
 
-    @GET("api/sesiones/pendientes-calificacion")
+    // Estudiante: sesiones terminadas que aún no calificó a su mentor (la app se lo exige)
+    @GET("api/sesiones/pendientes-calificacion-mentor")
     suspend fun pendientesDeCalificar(): List<PendienteCalificacionDto>
+
+    // Mentor: sesiones terminadas a las que aún no le puso nota al estudiante (la app se lo exige)
+    @GET("api/sesiones/pendientes-calificacion")
+    suspend fun pendientesDeNotaEstudiante(): List<PendienteCalificacionDto>
+
+    @POST("api/sesiones/{id}/calificacion-estudiante")
+    suspend fun calificarEstudiante(@Path("id") id: Int, @Body datos: NotaEstudianteRequest): retrofit2.Response<Unit>
 
     // HU-40: metas semanales
     @GET("api/metas")
@@ -137,6 +159,25 @@ interface TechLinkApi {
     // HU-37: entrada al chat de la sesión
     @POST("api/salas/{tipo}/{id}/ticket")
     suspend fun ticketSala(@Path("tipo") tipo: String, @Path("id") id: Int): TicketDto
+
+    // Perfil de otra persona y reacciones del foro
+    @GET("api/usuarios/{id}/perfil-social")
+    suspend fun perfilSocial(@Path("id") id: Int): PerfilSocialDto
+
+    @POST("api/usuarios/{id}/seguir")
+    suspend fun seguir(@Path("id") id: Int): retrofit2.Response<Unit>
+
+    @DELETE("api/usuarios/{id}/seguir")
+    suspend fun dejarDeSeguir(@Path("id") id: Int): retrofit2.Response<Unit>
+
+    @GET("api/foro/consultas/{id}/social")
+    suspend fun socialDeConsulta(@Path("id") id: Int): SocialDto
+
+    @PUT("api/foro/consultas/{id}/reaccion")
+    suspend fun reaccionarConsulta(@Path("id") id: Int, @Body datos: ReaccionRequest): ReaccionesDto
+
+    @PUT("api/foro/respuestas/{id}/reaccion")
+    suspend fun reaccionarRespuesta(@Path("id") id: Int, @Body datos: ReaccionRequest): ReaccionesDto
 
     // Ser mentor: estado de la postulación y envío del comprobante
     @GET("api/postulaciones/mia")

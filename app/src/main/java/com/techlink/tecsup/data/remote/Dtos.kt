@@ -165,6 +165,9 @@ data class SesionHistorialDto(
 data class CalificarRequest(val estrellas: Int, val comentario: String? = null)
 
 @Serializable
+data class NotaEstudianteRequest(val nota: Int, val comentario: String? = null)
+
+@Serializable
 data class CalificacionDto(val estrellas: Int? = null, val comentario: String? = null)
 
 @Serializable
@@ -193,7 +196,7 @@ data class ChatAgenteDto(
 
 // ---------- Conversaciones guardadas con LlamaLink ----------
 @Serializable
-data class MensajeChat(val rol: String, val texto: String, val error: Boolean = false, val recomendacion: RecomendacionDto? = null)
+data class MensajeChat(val rol: String, val texto: String, val error: Boolean = false, val recomendacion: RecomendacionDto? = null, val conIa: Boolean? = null)
 
 @Serializable
-data class ChatGuardado(val id: String, val titulo: String, val actualizado: Long, val mensajes: List<MensajeChat>)
+data class ChatGuardado(val id: String, val titulo: String, val actualizado: Long, val mensajes: List<MensajeChat>, val fijado: Boolean = false)

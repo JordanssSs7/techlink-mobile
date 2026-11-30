@@ -13,8 +13,6 @@ import kotlinx.coroutines.launch
 
 // Todo lo que la pantalla de inicio de sesión necesita mostrar.
 data class LoginUiState(
-    val correo: String = "",
-    val password: String = "",
     val cargando: Boolean = false,
     val error: String? = null,
 )
@@ -24,18 +22,7 @@ class LoginViewModel(private val auth: AuthRepository) : ViewModel() {
     private val _estado = MutableStateFlow(LoginUiState())
     val estado: StateFlow<LoginUiState> = _estado.asStateFlow()
 
-    fun cambiarCorreo(valor: String) = _estado.update { it.copy(correo = valor, error = null) }
-    fun cambiarPassword(valor: String) = _estado.update { it.copy(password = valor, error = null) }
     fun mostrarError(mensaje: String) = _estado.update { it.copy(error = mensaje, cargando = false) }
-
-    fun entrarConCorreo() {
-        val e = _estado.value
-        if (e.correo.isBlank() || e.password.isBlank()) {
-            mostrarError("Escribe tu correo y tu contraseña.")
-            return
-        }
-        ejecutar { auth.iniciarConCorreo(e.correo, e.password) }
-    }
 
     fun entrarConGoogle(idToken: String) = ejecutar { auth.iniciarConGoogle(idToken) }
 

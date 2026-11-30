@@ -4,7 +4,6 @@ import com.techlink.tecsup.data.local.CacheLocal
 import com.techlink.tecsup.data.local.Sesion
 import com.techlink.tecsup.data.local.SesionStore
 import com.techlink.tecsup.data.remote.GoogleLoginRequest
-import com.techlink.tecsup.data.remote.LoginRequest
 import com.techlink.tecsup.data.remote.LoginResponse
 import com.techlink.tecsup.data.remote.TechLinkApi
 import kotlinx.coroutines.flow.Flow
@@ -13,13 +12,11 @@ import kotlinx.coroutines.flow.Flow
 class AuthRepository(private val api: TechLinkApi, private val almacen: SesionStore, private val cache: CacheLocal) {
     val sesion: Flow<Sesion?> = almacen.sesion
 
-    suspend fun iniciarConCorreo(correo: String, password: String) =
-        entrar { api.login(LoginRequest(correo.trim(), password)) }
-
     suspend fun iniciarConGoogle(idToken: String) =
         entrar { api.loginConGoogle(GoogleLoginRequest(idToken)) }
 
     suspend fun cerrarSesion() {
+        runCatching { com.techlink.tecsup.data.avisos.Push.quitar(api) }
         almacen.borrar()
         cache.borrarTodo()
     }

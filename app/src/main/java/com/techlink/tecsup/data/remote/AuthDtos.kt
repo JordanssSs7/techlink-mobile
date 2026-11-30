@@ -3,8 +3,6 @@ package com.techlink.tecsup.data.remote
 import kotlinx.serialization.Serializable
 
 // Lo que se envía y se recibe en /api/auth (los mismos datos que usa la web).
-@Serializable
-data class LoginRequest(val correoInstitucional: String, val password: String)
 
 @Serializable
 data class GoogleLoginRequest(val idToken: String)
@@ -25,3 +23,6 @@ data class LoginResponse(val token: String, val expiraEnSegundos: Long = 0, val 
 // Los errores del servidor llegan como {"status":400,"error":"mensaje"}.
 @Serializable
 data class ErrorApi(val error: String? = null, val message: String? = null)
+
+@Serializable
+data class DispositivoRequest(val token: String, val plataforma: String = "ANDROID")

@@ -40,7 +40,7 @@ private fun nota(v: Double?) = if (v == null) "Sin calificaciones" else String.f
 
 // ---------- HU-33: buscar mentores con filtros ----------
 @Composable
-fun MentoresScreen(viewModel: MentoresViewModel, onAbrirMentor: (Int) -> Unit) {
+fun MentoresScreen(viewModel: MentoresViewModel, onAbrirMentor: (idMentor: Int, cursoBuscado: Int?) -> Unit) {
     val estado by viewModel.estado.collectAsState()
 
     Column(Modifier.fillMaxSize()) {
@@ -86,7 +86,7 @@ fun MentoresScreen(viewModel: MentoresViewModel, onAbrirMentor: (Int) -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         item { Text("${r.datos.total} ${if (r.datos.total == 1) "mentor" else "mentores"}", fontSize = 12.sp, color = Plomo600) }
-                        items(r.datos.mentores, key = { it.idMentor }) { m -> TarjetaMentor(m) { onAbrirMentor(m.idMentor) } }
+                        items(r.datos.mentores, key = { it.idMentor }) { m -> TarjetaMentor(m) { onAbrirMentor(m.idMentor, estado.cursoId) } }
                     }
                 }
             }

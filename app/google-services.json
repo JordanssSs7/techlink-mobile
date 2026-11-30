@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "867278336755",
+    "project_id": "techlink-d5454",
+    "storage_bucket": "techlink-d5454.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:867278336755:android:5fb498e2e3571af3c43d86",
+        "android_client_info": {
+          "package_name": "com.techlink.tecsup"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA1A48r2dtBTugEatGHXStNB4az-co3Z8s"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

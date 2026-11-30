@@ -1,12 +1,12 @@
 package com.techlink.tecsup.ui.calendario
 
+import com.techlink.tecsup.ui.common.AlLatir
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -40,7 +40,6 @@ import com.techlink.tecsup.ui.common.Etiqueta
 import com.techlink.tecsup.ui.common.Tarjeta
 import com.techlink.tecsup.ui.common.fechaLarga
 import com.techlink.tecsup.ui.common.hora
-import com.techlink.tecsup.ui.theme.Plomo200
 import com.techlink.tecsup.ui.theme.Plomo400
 import com.techlink.tecsup.ui.theme.Plomo600
 import com.techlink.tecsup.ui.theme.Tinta
@@ -77,6 +76,14 @@ class CalendarioViewModel(private val repo: CalendarioRepository) : ViewModel() 
 
     fun elegirDia(d: LocalDate) = _estado.update { it.copy(dia = d) }
 
+    fun refrescar() {
+        val mes = _estado.value.mes
+        viewModelScope.launch {
+            runCatching { repo.eventos(mes.atDay(1).toString(), mes.atEndOfMonth().toString()) }
+                .onSuccess { datos -> if (_estado.value.mes == mes) _estado.update { it.copy(eventos = datos) } }
+        }
+    }
+
     fun cargar() {
         val mes = _estado.value.mes
         _estado.update { it.copy(cargando = true, error = null) }
@@ -93,6 +100,7 @@ class CalendarioViewModel(private val repo: CalendarioRepository) : ViewModel() 
 
 @Composable
 fun CalendarioScreen(viewModel: CalendarioViewModel) {
+    AlLatir(viewModel::refrescar)
     val estado by viewModel.estado.collectAsState()
     val abrir = LocalUriHandler.current
     val porDia = estado.eventos.groupBy { it.fecha }

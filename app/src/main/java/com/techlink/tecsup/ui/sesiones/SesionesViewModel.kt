@@ -2,7 +2,6 @@ package com.techlink.tecsup.ui.sesiones
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.techlink.tecsup.data.remote.PendienteCalificacionDto
 import com.techlink.tecsup.data.remote.SesionHistorialDto
 import com.techlink.tecsup.data.repository.MensajeError
 import com.techlink.tecsup.data.repository.SesionesRepository
@@ -71,39 +70,6 @@ class SesionesViewModel(private val repo: SesionesRepository) : ViewModel() {
                 cargar()
             } catch (e: MensajeError) {
                 _estado.update { it.copy(ocupado = false, error = e.message) }
-            }
-        }
-    }
-}
-
-// HU-38: sesiones terminadas que el estudiante todavía no calificó (se le pide al entrar).
-class PendientesViewModel(private val repo: SesionesRepository) : ViewModel() {
-    private val _pendiente = MutableStateFlow<PendienteCalificacionDto?>(null)
-    val pendiente: StateFlow<PendienteCalificacionDto?> = _pendiente.asStateFlow()
-    private var omitidas = emptySet<Int>()
-
-    init { cargar() }
-
-    fun cargar() {
-        viewModelScope.launch {
-            runCatching { repo.pendientesDeCalificar() }.onSuccess { lista ->
-                _pendiente.value = lista.firstOrNull { it.id !in omitidas }
-            }
-        }
-    }
-
-    fun ahoraNo() {
-        _pendiente.value?.let { omitidas = omitidas + it.id }
-        _pendiente.value = null
-    }
-
-    fun calificar(estrellas: Int, comentario: String, alTerminar: () -> Unit) {
-        val p = _pendiente.value ?: return
-        viewModelScope.launch {
-            runCatching { repo.calificar(p.id, estrellas, comentario) }.onSuccess {
-                _pendiente.value = null
-                alTerminar()
-                cargar()
             }
         }
     }

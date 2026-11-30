@@ -105,3 +105,37 @@ data class ConstanciaDto(
     val horasMinimas: Double = 0.0,
     val cursoPrincipal: String? = null,
 )
+
+// ---------- Perfil de otra persona (se abre desde el foro) ----------
+@Serializable
+data class NotaPublicaDto(val curso: String = "", val nota: Int? = null, val fecha: String? = null)
+
+@Serializable
+data class PerfilSocialDto(
+    val idUsuario: Int,
+    val nombres: String = "",
+    val apellidos: String = "",
+    val apodo: String? = null,
+    val rol: String = "",
+    val frase: String? = null,
+    val tieneFoto: Boolean = false,
+    val siguiendo: Boolean = false,
+    val meSigue: Boolean = false,
+    val seguidores: Long = 0,
+    val siguiendoTotal: Long = 0,
+    val esYo: Boolean = false,
+    val descripcion: String? = null,
+    val intereses: List<String> = emptyList(),
+    val idMentor: Int? = null,
+    val notas: List<NotaPublicaDto> = emptyList(),
+)
+
+// ---------- Reacciones del foro ----------
+@Serializable
+data class ReaccionesDto(val conteos: Map<String, Int> = emptyMap(), val mia: String? = null)
+
+@Serializable
+data class SocialDto(val consulta: ReaccionesDto = ReaccionesDto(), val respuestas: Map<String, ReaccionesDto> = emptyMap(), val guardada: Boolean = false)
+
+@Serializable
+data class ReaccionRequest(val reaccion: String)
