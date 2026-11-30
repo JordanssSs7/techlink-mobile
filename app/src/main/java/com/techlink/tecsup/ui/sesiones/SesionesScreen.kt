@@ -1,5 +1,6 @@
 package com.techlink.tecsup.ui.sesiones
 
+import com.techlink.tecsup.ui.common.AlLatir
 import androidx.compose.foundation.clickable
 import com.techlink.tecsup.ui.common.EstadoChip
 import androidx.compose.ui.draw.clip
@@ -42,9 +43,7 @@ import com.techlink.tecsup.ui.common.CargandoCentro
 import com.techlink.tecsup.ui.common.Encabezado
 import com.techlink.tecsup.ui.common.ErrorConReintento
 import com.techlink.tecsup.ui.common.Estrellas
-import com.techlink.tecsup.ui.common.Etiqueta
 import com.techlink.tecsup.ui.common.Opcion
-import com.techlink.tecsup.ui.common.Tarjeta
 import com.techlink.tecsup.ui.common.Vacio
 import com.techlink.tecsup.ui.common.fechaCorta
 import com.techlink.tecsup.ui.common.hora
@@ -52,23 +51,17 @@ import com.techlink.tecsup.ui.theme.Plomo200
 import com.techlink.tecsup.ui.theme.Plomo600
 import com.techlink.tecsup.ui.theme.Tinta
 
-private fun etiquetaDe(estado: String) = when (estado) {
-    "PROGRAMADA" -> "Programada"
-    "COMPLETADA" -> "Completada"
-    "CANCELADA" -> "Cancelada"
-    "PENDIENTE" -> "Pendiente"
-    else -> estado.lowercase().replaceFirstChar { it.uppercase() }
-}
-
 // HU-36 y HU-38: mis sesiones, con reprogramar, cancelar y calificar.
 @Composable
 fun SesionesScreen(
     viewModel: SesionesViewModel,
     esMentor: Boolean,
     onReprogramar: (idMentor: Int, idSesion: Int) -> Unit,
+    onAgendarOtra: (idMentor: Int, curso: String?) -> Unit,
     onRecursos: (idSesion: Int) -> Unit,
     onChat: (idSesion: Int) -> Unit,
 ) {
+    AlLatir(viewModel::cargar)
     val estado by viewModel.estado.collectAsState()
 
     Column(Modifier.fillMaxSize()) {
@@ -83,7 +76,15 @@ fun SesionesScreen(
         }
         if (estado.sinConexion) AvisoSinConexion()
         estado.aviso?.let { Text(it, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
-        estado.error?.let { Text(it, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
+        // Un error (por ejemplo, "ya pasaron más de 5 minutos") sale en una ventana para que no pase desapercibido.
+        estado.error?.let { mensaje ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = viewModel::descartarMensajes,
+                title = { Text("No se pudo completar", fontSize = 16.sp) },
+                text = { Text(mensaje, fontSize = 13.sp) },
+                confirmButton = { androidx.compose.material3.TextButton(onClick = viewModel::descartarMensajes) { Text("Entendido", color = Tinta, fontWeight = FontWeight.Bold) } },
+            )
+        }
 
         when (val l = estado.lista) {
             Carga.Cargando -> CargandoCentro()
@@ -96,7 +97,7 @@ fun SesionesScreen(
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(l.datos, key = { it.id }) { s -> TarjetaSesion(s, esMentor, estado.ocupado, viewModel, onReprogramar, onRecursos, onChat) }
+                        items(l.datos, key = { it.id }) { s -> TarjetaSesion(s, esMentor, estado.ocupado, viewModel, onReprogramar, onAgendarOtra, onRecursos, onChat) }
                     }
                 }
             }
@@ -128,6 +129,7 @@ private fun TarjetaSesion(
     ocupado: Boolean,
     viewModel: SesionesViewModel,
     onReprogramar: (Int, Int) -> Unit,
+    onAgendarOtra: (Int, String?) -> Unit,
     onRecursos: (Int) -> Unit,
     onChat: (Int) -> Unit,
 ) {
@@ -146,10 +148,9 @@ private fun TarjetaSesion(
             }
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
                 Text(s.contraparte, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                Text(
-                    "${hora(s.horaInicio)} - ${hora(s.horaFin)}" + (s.curso?.let { " · $it" } ?: ""),
-                    fontSize = 11.sp, color = Plomo600, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                )
+                Text("${hora(s.horaInicio)} - ${hora(s.horaFin)}", fontSize = 11.sp, color = Plomo600, maxLines = 1)
+                // El curso va en su propia línea y completo (antes se cortaba junto al horario)
+                if (!s.curso.isNullOrBlank()) Text(s.curso, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 2)
                 if (s.estrellas != null) Estrellas(s.estrellas, tam = 11)
             }
             EstadoChip(s.estado)
@@ -158,17 +159,19 @@ private fun TarjetaSesion(
         val reunion = !s.enlaceReunion.isNullOrBlank() && s.estado == "PROGRAMADA"
         val conRecursos = (esMentor && (s.estado == "PROGRAMADA" || s.estado == "COMPLETADA")) || (!esMentor && s.recursos > 0)
         val hayAcciones = reunion || conRecursos || s.estado == "PROGRAMADA" || (esMentor && s.estado == "PENDIENTE") ||
-            (!esMentor && (s.puedeModificar || s.puedeCalificar))
+            (!esMentor && (s.puedeModificar || s.puedeCalificar || (s.mentorId != null && s.estado == "COMPLETADA")))
         if (hayAcciones) {
             FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (s.estado == "PROGRAMADA") BotonBorde("Chat", { onChat(s.id) }, habilitado = !ocupado)
-                if (reunion) BotonBorde("Reunión", { runCatching { abrir.openUri(s.enlaceReunion!!) } })
+                // La reunión es la sala de la propia app (videollamada y chat). El enlace del navegador apunta a la web y no sirve desde el celular.
+                if (s.estado == "PROGRAMADA") BotonBorde("Entrar a la sala", { onChat(s.id) }, habilitado = !ocupado)
                 if (esMentor && s.estado == "PENDIENTE") {
                     BotonBorde("Aceptar", { viewModel.aceptar(s) }, habilitado = !ocupado)
                     BotonBorde("Rechazar", { viewModel.rechazar(s) }, habilitado = !ocupado, peligro = true)
                 }
                 if (conRecursos) BotonBorde(if (esMentor) "Recursos" else "Recursos (${s.recursos})", { onRecursos(s.id) })
                 if (!esMentor && s.puedeModificar && s.mentorId != null) BotonBorde("Reprogramar", { onReprogramar(s.mentorId, s.id) }, habilitado = !ocupado)
+                // Otra sesión con el mismo mentor y el mismo curso (solo el estudiante agenda).
+                if (!esMentor && s.mentorId != null && (s.estado == "COMPLETADA" || s.estado == "PROGRAMADA")) BotonBorde("Agendar otra", { onAgendarOtra(s.mentorId, s.curso) }, habilitado = !ocupado)
                 if (!esMentor && s.puedeModificar) BotonBorde("Cancelar", { viewModel.pedirCancelar(s) }, habilitado = !ocupado, peligro = true)
                 if (!esMentor && s.puedeCalificar) BotonBorde("Calificar", { viewModel.pedirCalificar(s) }, habilitado = !ocupado)
             }

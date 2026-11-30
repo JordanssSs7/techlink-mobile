@@ -44,6 +44,10 @@ class AgendarViewModel(
     private val mentores: MentoresRepository,
     private val idMentor: Int,
     val reprogramarId: Int?,
+    // El curso por el que el estudiante buscó al mentor (si filtró); solo ese se ofrece al agendar.
+    private val cursoBuscado: Int? = null,
+    // Lo mismo, pero por nombre: al agendar otra sesión desde el historial solo se conoce el nombre del curso de la sesión anterior.
+    private val cursoNombre: String? = null,
 ) : ViewModel() {
     private val _estado = MutableStateFlow(AgendarUiState())
     val estado: StateFlow<AgendarUiState> = _estado.asStateFlow()
@@ -51,7 +55,15 @@ class AgendarViewModel(
     init {
         cargar()
         if (reprogramarId == null) {
-            viewModelScope.launch { runCatching { mentores.cursos() }.onSuccess { c -> _estado.update { it.copy(cursos = c) } } }
+            viewModelScope.launch {
+                // Solo los cursos que dicta este mentor y, si el estudiante buscó por un curso, únicamente ese.
+                val catalogo = runCatching { mentores.cursos() }.getOrNull() ?: return@launch
+                val delMentor = runCatching { mentores.perfil(idMentor).cursos }.getOrNull()
+                var lista = if (delMentor != null) catalogo.filter { it.nombre in delMentor } else catalogo
+                if (cursoBuscado != null && lista.any { it.id == cursoBuscado }) lista = lista.filter { it.id == cursoBuscado }
+                else if (cursoNombre != null && lista.any { it.nombre == cursoNombre }) lista = lista.filter { it.nombre == cursoNombre }
+                _estado.update { it.copy(cursos = lista, cursoId = lista.singleOrNull()?.id) }
+            }
         }
     }
 
@@ -72,7 +84,7 @@ class AgendarViewModel(
         val ahora = LocalTime.now().let { it.hour * 60 + it.minute }
         return (0L..120L).mapNotNull { i ->
             val fecha = hoy.plusDays(i)
-            val franjas = lista.filter { it.diaSemana == fecha.dayOfWeek.value && (i > 0 || aMinutos(it.horaFin) > ahora + 30) }
+            val franjas = lista.filter { it.diaSemana == fecha.dayOfWeek.value && (i > 0 || aMinutos(it.horaFin) - 30 > ahora) }
             if (franjas.isEmpty()) null else DiaDisponible(fecha.toString(), franjas)
         }
     }
@@ -82,7 +94,7 @@ class AgendarViewModel(
     }
 
     fun elegirFranja(id: Int) = _estado.update { it.copy(franjaId = id, inicio = null, error = null) }
-    fun elegirInicio(m: Int) = _estado.update { it.copy(inicio = m, error = null) }
+    fun elegirInicio(m: Int?) = _estado.update { it.copy(inicio = m, error = null) }
     fun elegirDuracion(m: Int) = _estado.update { it.copy(duracion = m, error = null) }
     fun elegirCurso(id: Int?) = _estado.update { it.copy(cursoId = id) }
 

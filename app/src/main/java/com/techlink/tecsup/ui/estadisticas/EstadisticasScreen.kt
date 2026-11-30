@@ -1,5 +1,6 @@
 package com.techlink.tecsup.ui.estadisticas
 
+import com.techlink.tecsup.ui.common.AlLatir
 import android.content.Intent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -104,6 +105,7 @@ class EstadisticasViewModel(private val repo: EstadisticasRepository) : ViewMode
 
 @Composable
 fun EstadisticasScreen(viewModel: EstadisticasViewModel) {
+    AlLatir(viewModel::cargar)
     val estado by viewModel.estado.collectAsState()
     val contexto = LocalContext.current
 

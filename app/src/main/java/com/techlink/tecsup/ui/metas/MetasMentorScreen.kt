@@ -1,11 +1,10 @@
 package com.techlink.tecsup.ui.metas
 
+import com.techlink.tecsup.ui.common.AlLatir
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -114,6 +113,7 @@ class MetasMentorViewModel(private val repo: MetasMentorRepository, private val 
 
 @Composable
 fun MetasMentorScreen(viewModel: MetasMentorViewModel) {
+    AlLatir(viewModel::cargar)
     val estado by viewModel.estado.collectAsState()
     var nueva by remember { mutableStateOf(false) }
 

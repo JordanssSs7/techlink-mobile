@@ -101,13 +101,55 @@ class AgenteViewModel(
     private val _estado = MutableStateFlow(AgenteUiState())
     val estado: StateFlow<AgenteUiState> = _estado.asStateFlow()
 
+    // Lo último que ya está en el servidor, por conversación (para enviar solo lo que cambió).
+    private val enviadas = mutableMapOf<String, String>()
+    private var sincronizado = false
+    private fun firma(c: ChatGuardado) = "${c.actualizado}|${c.titulo}|${c.fijado}|${c.mensajes.size}"
+
     init {
-        viewModelScope.launch { _estado.update { it.copy(chats = guardadas.cargar(usuarioId)) } }
+        viewModelScope.launch {
+            _estado.update { it.copy(chats = guardadas.cargar(usuarioId)) }
+            sincronizar()
+        }
+    }
+
+    // Al abrir: se traen las conversaciones del servidor (las mismas de la web). La primera vez se conserva y se sube lo que
+    // ya había en el celular; después manda el servidor.
+    private suspend fun sincronizar() {
+        val remotas = guardadas.delServidor() ?: return
+        val primeraVez = !guardadas.yaSincronizado(usuarioId)
+        val inicio = System.currentTimeMillis() - 60_000
+        remotas.forEach { enviadas[it.id] = firma(it) }
+        _estado.update { e ->
+            val mapa = remotas.associateBy { it.id }.toMutableMap()
+            e.chats.forEach { c ->
+                val r = mapa[c.id]
+                if (if (r == null) (primeraVez || c.actualizado >= inicio) else (primeraVez && c.actualizado > r.actualizado)) mapa[c.id] = c
+            }
+            e.copy(chats = mapa.values.sortedByDescending { it.actualizado }.take(50))
+        }
+        guardadas.marcarSincronizado(usuarioId)
+        sincronizado = true
+        persistir()
     }
 
     private fun persistir() {
         val lista = _estado.value.chats
-        viewModelScope.launch { guardadas.guardar(usuarioId, lista) }
+        viewModelScope.launch {
+            guardadas.guardar(usuarioId, lista)
+            if (!sincronizado) return@launch
+            lista.forEach { c ->
+                val f = firma(c)
+                if (enviadas[c.id] != f) {
+                    enviadas[c.id] = f
+                    if (!guardadas.subir(c)) enviadas.remove(c.id)
+                }
+            }
+            enviadas.keys.filter { id -> lista.none { it.id == id } }.forEach { id ->
+                enviadas.remove(id)
+                guardadas.borrarEnServidor(id)
+            }
+        }
     }
 
     private fun cambiarChat(id: String, cambio: (ChatGuardado) -> ChatGuardado) {

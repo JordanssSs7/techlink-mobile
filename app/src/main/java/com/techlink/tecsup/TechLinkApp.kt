@@ -36,6 +36,8 @@ import kotlinx.coroutines.launch
 
 // Contenedor sencillo de dependencias: aquí se crean una sola vez las piezas que comparten las pantallas.
 class AppContainer(private val app: Application) {
+    val contexto: Context get() = app
+
     private val almacen = SesionStore(app)
     private val cache = CacheLocal(app)
     private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -43,6 +45,9 @@ class AppContainer(private val app: Application) {
     // El token en memoria, para que el interceptor lo lea sin esperar al disco.
     @Volatile private var token: String? = null
     private val conexion = ApiFactory.crear({ token }, { alcance.launch { almacen.borrar(); cache.borrarTodo() } })
+
+    /** Para las pocas llamadas que se hacen fuera de un repositorio (registro del celular para las notificaciones push). */
+    val api get() = conexion.api
 
     val cliente = conexion.cliente
     val auth = AuthRepository(conexion.api, almacen, cache)
@@ -55,7 +60,8 @@ class AppContainer(private val app: Application) {
     val recursos = RecursosRepository(conexion.api, conexion.cliente, java.io.File(app.cacheDir, "recursos"))
     val chat = ChatRepository(conexion.api, conexion.cliente)
     val postulacion = PostulacionRepository(conexion.api)
-    val chatsAgente = com.techlink.tecsup.data.repository.ChatsAgenteRepository(cache)
+    val usuarios = com.techlink.tecsup.data.repository.UsuariosRepository(conexion.api)
+    val chatsAgente = com.techlink.tecsup.data.repository.ChatsAgenteRepository(cache, conexion.api)
     val ayuda = AyudaRepository(conexion.api)
     val calendario = CalendarioRepository(conexion.api)
     val metasMentor = MetasMentorRepository(conexion.api)

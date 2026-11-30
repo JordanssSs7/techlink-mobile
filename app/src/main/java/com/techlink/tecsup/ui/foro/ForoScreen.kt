@@ -1,5 +1,6 @@
 package com.techlink.tecsup.ui.foro
 
+import com.techlink.tecsup.ui.common.AlLatir
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -109,6 +110,7 @@ class ForoViewModel(private val foro: ForoRepository, private val mentores: Ment
 
 @Composable
 fun ForoScreen(viewModel: ForoViewModel, onAbrir: (Int) -> Unit) {
+    AlLatir(viewModel::cargar)
     val estado by viewModel.estado.collectAsState()
     var nueva by remember { mutableStateOf(false) }
 

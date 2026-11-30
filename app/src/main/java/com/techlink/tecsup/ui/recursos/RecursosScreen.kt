@@ -1,5 +1,6 @@
 package com.techlink.tecsup.ui.recursos
 
+import com.techlink.tecsup.ui.common.AlLatir
 import android.content.ClipData
 import com.techlink.tecsup.ui.theme.Plomo200
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -81,6 +82,12 @@ class RecursosViewModel(private val repo: RecursosRepository, private val idSesi
 
     init { cargar() }
 
+    fun refrescar() {
+        viewModelScope.launch {
+            runCatching { repo.lista(idSesion) }.onSuccess { l -> _estado.update { it.copy(carga = Carga.Listo(l)) } }
+        }
+    }
+
     fun cargar() {
         _estado.update { it.copy(carga = Carga.Cargando) }
         viewModelScope.launch {
@@ -142,6 +149,7 @@ private fun usaDatosMoviles(contexto: Context): Boolean {
 
 @Composable
 fun RecursosScreen(viewModel: RecursosViewModel, esMentor: Boolean, onVolver: () -> Unit) {
+    AlLatir(viewModel::refrescar)
     val estado by viewModel.estado.collectAsState()
     val contexto = LocalContext.current
     val abrirUrl = LocalUriHandler.current

@@ -1,5 +1,6 @@
 package com.techlink.tecsup.ui.charlas
 
+import com.techlink.tecsup.ui.common.AlLatir
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -39,7 +40,6 @@ import com.techlink.tecsup.ui.common.Encabezado
 import com.techlink.tecsup.ui.common.ErrorConReintento
 import com.techlink.tecsup.ui.common.Etiqueta
 import com.techlink.tecsup.ui.common.Opcion
-import com.techlink.tecsup.ui.common.Tarjeta
 import com.techlink.tecsup.ui.common.Vacio
 import com.techlink.tecsup.ui.common.fechaLarga
 import com.techlink.tecsup.ui.common.hora
@@ -108,6 +108,7 @@ class CharlasViewModel(private val repo: CharlasRepository) : ViewModel() {
 
 @Composable
 fun CharlasScreen(viewModel: CharlasViewModel) {
+    AlLatir(viewModel::cargar)
     val estado by viewModel.estado.collectAsState()
     val contexto = LocalContext.current
 
@@ -164,18 +165,26 @@ private fun Lista(charlas: List<CharlaDto>, ocupado: Boolean, viewModel: Charlas
                     FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (!c.curso.isNullOrBlank()) Etiqueta(c.curso)
                         if (c.inscrito) Etiqueta("Inscrito")
+                        if (terminada(c)) Etiqueta("Finalizada")
                     }
                     if (!c.razon.isNullOrBlank()) Text(c.razon, fontSize = 11.sp, color = Plomo600, modifier = Modifier.padding(top = 6.dp))
                     FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (c.inscrito) BotonBorde("Anular inscripción", { viewModel.anular(c) }, habilitado = !ocupado, peligro = true)
-                        else if (c.vigente) BotonBorde("Inscribirme", { viewModel.inscribirse(c) }, habilitado = !ocupado)
-                        BotonBorde("Al calendario", { alCalendario(c) })
+                        // Una charla que ya terminó no se puede anular ni tomar: solo antes de que acabe.
+                        val fin = terminada(c)
+                        if (c.inscrito && !fin) BotonBorde("Anular inscripción", { viewModel.anular(c) }, habilitado = !ocupado, peligro = true)
+                        else if (!c.inscrito && c.vigente && !fin) BotonBorde("Inscribirme", { viewModel.inscribirse(c) }, habilitado = !ocupado)
+                        if (!fin) BotonBorde("Al calendario", { alCalendario(c) })
                     }
                 }
             }
         }
     }
 }
+
+/** La charla terminó cuando ya pasó su hora de fin (se compara con el reloj del celular). */
+private fun terminada(c: CharlaDto): Boolean = try {
+    LocalDateTime.of(LocalDate.parse(c.fecha), LocalTime.parse(c.horaFin)).isBefore(LocalDateTime.now())
+} catch (e: Exception) { false }
 
 // Abre el calendario del celular con la charla lista para guardar (no necesita permisos). Devuelve false si no hay app de calendario.
 private fun agregarAlCalendario(contexto: Context, c: CharlaDto): Boolean = try {

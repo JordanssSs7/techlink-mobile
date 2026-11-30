@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -18,6 +17,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import com.techlink.tecsup.ui.common.hora12
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,6 +97,20 @@ private fun Contenido(viewModel: AgendarViewModel, estado: AgendarUiState, dias:
     val dia = dias.firstOrNull { it.fecha == estado.fecha }
     val franja = dia?.franjas?.firstOrNull { it.idDisponibilidad == estado.franjaId }
 
+    // La hora actual se renueva cada 20 segundos: una hora que ya pasó deja de ofrecerse y, si estaba elegida, se quita.
+    var ahoraMin by remember { mutableIntStateOf(LocalTime.now().let { it.hour * 60 + it.minute }) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(20_000)
+            ahoraMin = LocalTime.now().let { it.hour * 60 + it.minute }
+        }
+    }
+    val esHoy = dia?.fecha == LocalDate.now().toString()
+    LaunchedEffect(ahoraMin, estado.inicio, esHoy) {
+        if (esHoy && estado.inicio != null && estado.inicio < ahoraMin + 1) viewModel.elegirInicio(null)
+    }
+    var otraHora by remember { mutableStateOf(false) }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Titulo("1. Elige el día")
         LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -126,16 +146,24 @@ private fun Contenido(viewModel: AgendarViewModel, estado: AgendarUiState, dias:
                 Text("2. Hora de inicio", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 val desde = aMinutos(franja.horaInicio)
                 val hasta = aMinutos(franja.horaFin)
-                val ahora = LocalTime.now().let { it.hour * 60 + it.minute }
-                val esHoy = dia.fecha == LocalDate.now().toString()
-                val inicios = (desde until hasta step 30).filter { it + 30 <= hasta && (!esHoy || it > ahora + 30) }
+                // Primera hora posible: el inicio de la franja o, si es hoy, el minuto siguiente al actual. La sesión dura al menos 30 min.
+                val minInicio = maxOf(desde, if (esHoy) ahoraMin + 1 else 0)
+                val maxInicio = hasta - 30
+                val inicios = (desde until hasta step 30).filter { it >= minInicio && it <= maxInicio }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    inicios.forEach { m -> Opcion(hora(deMinutos(m)), m == estado.inicio, { viewModel.elegirInicio(m) }) }
+                    inicios.forEach { m -> Opcion(hora12(deMinutos(m)), m == estado.inicio, { viewModel.elegirInicio(m) }) }
+                    // Una hora escrita a mano (12:20, 2:15...) que no está en la lista de arriba
+                    if (estado.inicio != null && estado.inicio !in inicios) Opcion(hora12(deMinutos(estado.inicio)), true, { otraHora = true })
+                    if (minInicio <= maxInicio) Opcion("Otra hora", false, { otraHora = true })
+                }
+                if (minInicio > maxInicio) Text("Ya no queda tiempo disponible hoy en esta franja. Elige otro día.", fontSize = 12.sp, color = Plomo600)
+                if (otraHora) {
+                    DialogoHoraInicio(minInicio, maxInicio, estado.inicio ?: minInicio, { otraHora = false }) { viewModel.elegirInicio(it); otraHora = false }
                 }
 
                 if (estado.inicio != null) {
                     Text("3. Duración", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    val posibles = listOf(30, 60, 90, 120).filter { estado.inicio + it <= hasta }
+                    val posibles = listOf(30, 60, 90, 120, 180, 240).filter { estado.inicio + it <= hasta }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         posibles.forEach { d -> Opcion(if (d < 60) "$d min" else if (d % 60 == 0) "${d / 60} h" else "${d / 60} h 30", d == estado.duracion, { viewModel.elegirDuracion(d) }) }
                     }
@@ -170,4 +198,36 @@ private fun Contenido(viewModel: AgendarViewModel, estado: AgendarUiState, dias:
 @Composable
 private fun Titulo(texto: String) {
     Text(texto, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp))
+}
+
+
+// Cualquier hora y minuto (12:20, 2:15...) con a. m. / p. m., dentro de lo que el mentor atiende y después de la hora actual.
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun DialogoHoraInicio(minimo: Int, maximo: Int, inicial: Int, onCerrar: () -> Unit, onElegir: (Int) -> Unit) {
+    val estado = androidx.compose.material3.rememberTimePickerState(initialHour = inicial / 60, initialMinute = inicial % 60, is24Hour = false)
+    val elegida = estado.hour * 60 + estado.minute
+    val valida = elegida in minimo..maximo
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text("Hora de inicio", fontSize = 16.sp) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                androidx.compose.material3.TimeInput(
+                    state = estado,
+                    colors = androidx.compose.material3.TimePickerDefaults.colors(
+                        timeSelectorSelectedContainerColor = Tinta, timeSelectorSelectedContentColor = Color.White,
+                        periodSelectorSelectedContainerColor = Tinta, periodSelectorSelectedContentColor = Color.White,
+                    ),
+                )
+                if (!valida) Text("Elige una hora entre ${hora12(deMinutos(minimo))} y ${hora12(deMinutos(maximo))}.", fontSize = 11.sp, color = Plomo600)
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = { onElegir(elegida) }, enabled = valida) {
+                Text("Aceptar", color = if (valida) Tinta else Plomo600, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onCerrar) { Text("Cancelar", color = Plomo600) } },
+    )
 }

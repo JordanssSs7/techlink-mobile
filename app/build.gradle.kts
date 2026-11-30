@@ -1,9 +1,25 @@
+import java.net.Inet4Address
+import java.net.NetworkInterface
 import java.util.Properties
+
+// Busca la dirección de la laptop en la red Wi-Fi (la del adaptador real, no las de máquinas virtuales). Es un "ValueSource": Gradle la vuelve
+// a calcular en cada compilación, así que si cambias de red (por ejemplo, la del lugar donde presentas) se actualiza sola.
+abstract class IpDeLaLaptop : ValueSource<String, ValueSourceParameters.None> {
+    override fun obtain(): String? = runCatching {
+        val virtuales = Regex("vmware|virtualbox|vethernet|hyper-v|bluetooth|loopback|vpn|tap|tun|docker|wsl|pseudo", RegexOption.IGNORE_CASE)
+        NetworkInterface.getNetworkInterfaces().toList()
+            .filter { it.isUp && !it.isLoopback && !it.isVirtual && !virtuales.containsMatchIn(it.displayName + " " + it.name) }
+            .flatMap { it.inetAddresses.toList() }
+            .filterIsInstance<Inet4Address>()
+            .firstOrNull { it.isSiteLocalAddress }?.hostAddress
+    }.getOrNull()
+}
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.google.services)
 }
 
 // Valores que cambian de un equipo a otro (dirección del servidor, clave de Google) se leen de local.properties, que no se sube a Git.
@@ -35,8 +51,14 @@ android {
         debug {
             // Emulador: 10.0.2.2 es la laptop. Celular real: API_URL=http://<IP de la laptop>:8080 en local.properties.
             buildConfigField("String", "API_URL", "\"${local.getProperty("API_URL", "http://10.0.2.2:8080")}\"")
+            // Respaldo por Wi-Fi: si el puente USB (adb reverse) se cae, la app prueba sola la dirección de la laptop en la red.
+            // Se calcula sola; se puede fijar a mano con API_URL_RESPALDO en local.properties (o dejarla vacía para desactivarla).
+            val ipLaptop = providers.of(IpDeLaLaptop::class.java) {}.orNull
+            val respaldo = local.getProperty("API_URL_RESPALDO") ?: (if (ipLaptop != null) "http://$ipLaptop:8080" else "")
+            buildConfigField("String", "API_URL_RESPALDO", "\"$respaldo\"")
         }
         release {
+            buildConfigField("String", "API_URL_RESPALDO", "\"\"")
             // En producción: la dirección https real del servidor.
             buildConfigField("String", "API_URL", "\"${local.getProperty("API_URL_RELEASE", "https://api.techlink.example")}\"")
             optimization {
@@ -55,6 +77,9 @@ android {
 }
 
 dependencies {
+    // HU-39: notificaciones push (Firebase Cloud Messaging)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
@@ -72,6 +97,7 @@ dependencies {
     implementation(libs.androidx.credentials.play)
     implementation(libs.googleid)
     implementation(libs.androidx.work)
+    implementation(libs.stream.webrtc)
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
     implementation(libs.retrofit)
@@ -111,5 +137,5 @@ val puenteConLaptop = tasks.register("puenteConLaptop") {
     }
 }
 tasks.configureEach {
-    if (name == "installDebug") finalizedBy(puenteConLaptop)
+    if (name == "installDebug" || name == "assembleDebug") finalizedBy(puenteConLaptop)
 }

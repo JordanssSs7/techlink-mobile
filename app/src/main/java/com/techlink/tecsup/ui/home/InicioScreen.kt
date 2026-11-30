@@ -1,5 +1,6 @@
 package com.techlink.tecsup.ui.home
 
+import com.techlink.tecsup.ui.common.AlLatir
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,14 +21,10 @@ import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,7 +69,9 @@ class InicioViewModel(private val sesiones: SesionesRepository, private val meta
     private val _estado = MutableStateFlow(InicioUiState())
     val estado: StateFlow<InicioUiState> = _estado.asStateFlow()
 
-    init {
+    init { refrescar() }
+
+    fun refrescar() {
         viewModelScope.launch {
             runCatching { sesiones.historial(null).datos }.onSuccess { todas ->
                 val proximas = todas.filter { it.estado == "PROGRAMADA" }.sortedWith(compareBy({ it.fecha }, { it.horaInicio })).take(3)
@@ -88,7 +87,7 @@ class InicioViewModel(private val sesiones: SesionesRepository, private val meta
     }
 }
 
-// Inicio: portada con la imagen de TechLink, cuatro accesos rápidos (el resto en "Más") y un resumen de lo que viene.
+// Inicio: portada con la imagen de TechLink, cuatro accesos rápidos (el resto, en el menú lateral) y un resumen de lo que viene.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InicioScreen(
@@ -98,20 +97,21 @@ fun InicioScreen(
     abrirAgente: () -> Unit,
     irA: (Seccion) -> Unit,
 ) {
+    AlLatir(viewModel::refrescar)
     val estado by viewModel.estado.collectAsState()
-    var masAbierto by remember { mutableStateOf(false) }
     val todos = if (esMentor) {
         listOf(Seccion.Sesiones, Seccion.Charlas, Seccion.Foro, Seccion.Metas, Seccion.Calendario, Seccion.Estadisticas, Seccion.MisDatos, Seccion.Ayuda)
     } else {
         listOf(Seccion.Mentores, Seccion.Sesiones, Seccion.Metas, Seccion.Charlas, Seccion.Foro, Seccion.Calendario, Seccion.SerMentor, Seccion.Ayuda)
     }
-    val principales = todos.take(4)
-    val otros = todos.drop(4)
+    // Los accesos rápidos son secciones que NO están ya en la barra de abajo (para no repetir).
+    val enBarra = menuDe(if (esMentor) "MENTOR" else "ESTUDIANTE").barra
+    val principales = todos.filter { it !in enBarra }.take(4)
 
     LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // Portada
         item {
-            Box(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(24.dp)).background(Tinta)) {
+            Box(Modifier.fillMaxWidth().height(if (androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) 150.dp else 170.dp).clip(RoundedCornerShape(24.dp)).background(Tinta)) {
                 Image(
                     painterResource(if (esMentor) R.drawable.mentor_mentoria else R.drawable.inicio_escritorio),
                     contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize(),
@@ -131,11 +131,10 @@ fun InicioScreen(
             }
         }
 
-        // Accesos rápidos: cuatro y "Más"
+        // Accesos rápidos: solo cuatro
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 principales.forEach { s -> Acceso(s.titulo) { irA(s) } }
-                Acceso("Más", icono = null) { masAbierto = true }
             }
         }
 
@@ -210,31 +209,16 @@ fun InicioScreen(
             }
         }
     }
-
-    // "Más": el resto de las secciones, en una ventana que sube desde abajo
-    if (masAbierto) {
-        ModalBottomSheet(onDismissRequest = { masAbierto = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color.White) {
-            Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-                Text("Más secciones", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, modifier = Modifier.padding(bottom = 14.dp))
-                otros.chunked(4).forEach { fila ->
-                    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        fila.forEach { s -> Acceso(s.titulo, s.icono) { masAbierto = false; irA(s) } }
-                        repeat(4 - fila.size) { Box(Modifier.size(64.dp)) }
-                    }
-                }
-            }
-        }
-    }
 }
 
 // Un acceso rápido: círculo con su icono y el nombre debajo.
 @Composable
 private fun Acceso(texto: String, icono: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
     val seccion = Seccion.entries.firstOrNull { it.titulo == texto }
-    Column(Modifier.clickable(onClick = onClick).padding(2.dp).size(width = 64.dp, height = 82.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.clickable(onClick = onClick).padding(2.dp).size(width = 80.dp, height = 82.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(54.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
             Icon(icono ?: seccion?.icono ?: Icons.Outlined.MoreHoriz, contentDescription = texto, tint = Tinta, modifier = Modifier.size(24.dp))
         }
-        Text(texto, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp), maxLines = 1)
+        Text(texto, fontSize = 10.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp), maxLines = 1, softWrap = false)
     }
 }

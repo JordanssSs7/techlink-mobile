@@ -1,5 +1,6 @@
 package com.techlink.tecsup.ui.metas
 
+import com.techlink.tecsup.ui.common.AlLatir
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,6 +71,12 @@ class MetasViewModel(private val repo: MetasRepository) : ViewModel() {
         }
     }
 
+    fun refrescar() {
+        viewModelScope.launch {
+            runCatching { repo.obtener() }.onSuccess { r -> _estado.update { it.copy(carga = Carga.Listo(r.datos), sinConexion = r.desdeCache) } }
+        }
+    }
+
     fun alternar(meta: MetaDto) {
         viewModelScope.launch {
             try {
@@ -88,6 +95,7 @@ class MetasViewModel(private val repo: MetasRepository) : ViewModel() {
 
 @Composable
 fun MetasScreen(viewModel: MetasViewModel) {
+    AlLatir(viewModel::refrescar)
     val estado by viewModel.estado.collectAsState()
     when (val c = estado.carga) {
         Carga.Cargando -> CargandoCentro()

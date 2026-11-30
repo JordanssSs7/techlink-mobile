@@ -112,6 +112,15 @@ class EventosEnVivo(
 ) {
     private var tarea: Job? = null
 
+    // Cada aviso del servidor hace latir las pantallas al instante (además del pulso periódico).
+    val avisosEnVivo = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+
+    // Alguien cambió o quitó su foto (llega el id de esa persona): el servidor ya lo difunde a todos, igual que a la web.
+    val fotosEnVivo = kotlinx.coroutines.flow.MutableSharedFlow<Int>(extraBufferCapacity = 8)
+
+    // Alguien guardó algo (en la web o en otra app): el servidor avisa a todos los conectados {"t":"cambio","r":"foro"} para que las pantallas se pongan al día.
+    val cambiosEnVivo = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 16)
+
     // Quién tiene la aplicación abierta ahora mismo (se actualiza en vivo): sirve para el punto verde "activo".
     private val _enLinea = MutableStateFlow<Set<Int>>(emptySet())
     val enLinea: StateFlow<Set<Int>> = _enLinea.asStateFlow()
@@ -129,7 +138,9 @@ class EventosEnVivo(
                         override fun onMessage(webSocket: WebSocket, text: String) {
                             val json = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
                             when (json["t"]?.jsonPrimitive?.content) {
-                                "notificacion" -> alcance.launch { alAvisar() }
+                                "notificacion" -> alcance.launch { alAvisar(); avisosEnVivo.tryEmit(Unit) }
+                                "cambio" -> cambiosEnVivo.tryEmit(Unit)
+                                "foto" -> json["id"]?.jsonPrimitive?.intOrNull?.let { fotosEnVivo.tryEmit(it) }
                                 "presencia-inicial" -> _enLinea.value = json["enLinea"]?.jsonArray?.mapNotNull { it.jsonPrimitive.intOrNull }?.toSet().orEmpty()
                                 "presencia" -> {
                                     val id = json["id"]?.jsonPrimitive?.intOrNull ?: return

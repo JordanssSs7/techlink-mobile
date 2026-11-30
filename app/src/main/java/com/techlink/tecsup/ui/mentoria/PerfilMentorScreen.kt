@@ -1,6 +1,8 @@
 package com.techlink.tecsup.ui.mentoria
 
 import androidx.compose.foundation.layout.Arrangement
+import com.techlink.tecsup.ui.common.hora12
+import com.techlink.tecsup.ui.common.CampoCompacto
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -8,14 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -145,9 +142,9 @@ fun PerfilMentorScreen(viewModel: PerfilMentorViewModel, onPostular: () -> Unit)
 
             Tarjeta {
                 Text("Especialidad", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                OutlinedTextField(estado.especialidad, viewModel::cambiarEspecialidad, placeholder = { Text("Ej.: Desarrollo web con React", fontSize = 13.sp, color = Plomo600) }, singleLine = true, colors = campos(), modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-                Text("Biografía", fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
-                OutlinedTextField(estado.biografia, viewModel::cambiarBiografia, placeholder = { Text("Cuenta tu experiencia", fontSize = 13.sp, color = Plomo600) }, minLines = 3, colors = campos(), modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                CampoCompacto(estado.especialidad, viewModel::cambiarEspecialidad, "Ej.: Desarrollo web con React", Modifier.padding(top = 6.dp))
+                Text("Biografía", fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
+                CampoCompacto(estado.biografia, viewModel::cambiarBiografia, "Cuenta tu experiencia", Modifier.padding(top = 6.dp), minLineas = 2, maxLineas = 4)
             }
 
             Tarjeta {
@@ -176,7 +173,7 @@ fun PerfilMentorScreen(viewModel: PerfilMentorViewModel, onPostular: () -> Unit)
                     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(DIAS_SEMANA.getOrElse(h.diaSemana - 1) { "" }, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Text("${hora(h.horaInicio)} - ${hora(h.horaFin)}", fontSize = 12.sp, color = Plomo600)
+                            Text("${hora12(h.horaInicio)} - ${hora12(h.horaFin)}", fontSize = 12.sp, color = Plomo600)
                         }
                         Switch(checked = h.activo, onCheckedChange = { viewModel.alternarHorario(i) }, colors = SwitchDefaults.colors(checkedTrackColor = Tinta))
                         TextButton(onClick = { viewModel.quitarHorario(i) }) { Text("Quitar", color = Color(0xFFB91C1C), fontSize = 12.sp) }
@@ -197,11 +194,11 @@ fun PerfilMentorScreen(viewModel: PerfilMentorViewModel, onPostular: () -> Unit)
 private fun Lista(titulo: String, pista: String, valores: List<String>, agregar: (String) -> Unit, quitar: (String) -> Unit) {
     var texto by remember { mutableStateOf("") }
     Text(titulo, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-    FlowRow(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    FlowRow(Modifier.padding(vertical = if (valores.isEmpty()) 0.dp else 8.dp).padding(top = if (valores.isEmpty()) 6.dp else 0.dp, bottom = if (valores.isEmpty()) 6.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         valores.forEach { v -> Opcion("$v  ✕", true, { quitar(v) }) }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(texto, { texto = it.take(100) }, placeholder = { Text(pista, fontSize = 13.sp, color = Plomo600) }, singleLine = true, shape = CircleShape, colors = campos(), modifier = Modifier.weight(1f))
+        CampoCompacto(texto, { texto = it.take(100) }, pista, Modifier.weight(1f))
         BotonBorde("Agregar", { agregar(texto.trim()); texto = "" }, Modifier.padding(start = 8.dp))
     }
 }
@@ -211,6 +208,7 @@ private fun DialogoHorario(onCerrar: () -> Unit, onAgregar: (HorarioMentorDto) -
     var dia by remember { mutableStateOf(1) }
     var inicio by remember { mutableStateOf("08:00") }
     var fin by remember { mutableStateOf("10:00") }
+    var editando by remember { mutableStateOf<String?>(null) } // "inicio" o "fin"
     val valido = inicio < fin
     AlertDialog(
         onDismissRequest = onCerrar,
@@ -221,8 +219,14 @@ private fun DialogoHorario(onCerrar: () -> Unit, onAgregar: (HorarioMentorDto) -
                     DIAS_SEMANA.forEachIndexed { i, d -> Opcion(d, dia == i + 1, { dia = i + 1 }) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SelectorHora("Desde", inicio) { inicio = it }
-                    SelectorHora("Hasta", fin) { fin = it }
+                    Column(Modifier.weight(1f)) {
+                        Text("Desde", fontSize = 11.sp, color = Plomo600)
+                        BotonBorde(hora12(inicio), { editando = "inicio" })
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("Hasta", fontSize = 11.sp, color = Plomo600)
+                        BotonBorde(hora12(fin), { editando = "fin" })
+                    }
                 }
                 if (!valido) Text("La hora de fin debe ser después de la de inicio.", fontSize = 11.sp, color = Plomo600)
             }
@@ -230,22 +234,38 @@ private fun DialogoHorario(onCerrar: () -> Unit, onAgregar: (HorarioMentorDto) -
         confirmButton = { TextButton(onClick = { onAgregar(HorarioMentorDto(null, dia, "$inicio:00", "$fin:00", true)) }, enabled = valido) { Text("Agregar", color = if (valido) Tinta else Plomo400, fontWeight = FontWeight.Bold) } },
         dismissButton = { TextButton(onClick = onCerrar) { Text("Cancelar", color = Plomo600) } },
     )
-}
 
-// Lista desplegable de horas cada 30 minutos.
-@Composable
-private fun SelectorHora(titulo: String, valor: String, alElegir: (String) -> Unit) {
-    var abierto by remember { mutableStateOf(false) }
-    Column {
-        Text(titulo, fontSize = 11.sp, color = Plomo600)
-        BotonBorde(valor, { abierto = true })
-        DropdownMenu(expanded = abierto, onDismissRequest = { abierto = false }) {
-            (6..22).flatMap { h -> listOf("%02d:00".format(h), "%02d:30".format(h)) }.forEach { t ->
-                DropdownMenuItem(text = { Text(t) }, onClick = { alElegir(t); abierto = false })
-            }
-        }
+    editando?.let { cual ->
+        DialogoHora(
+            titulo = if (cual == "inicio") "Hora de inicio" else "Hora de fin",
+            inicial = if (cual == "inicio") inicio else fin,
+            onCerrar = { editando = null },
+        ) { h -> if (cual == "inicio") inicio = h else fin = h; editando = null }
     }
 }
 
+// Cualquier hora y minuto (13:20, 13:15...) con a. m. / p. m., con el selector de Material 3.
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun campos() = OutlinedTextFieldDefaults.colors(focusedBorderColor = Tinta, unfocusedBorderColor = Plomo200, cursorColor = Tinta)
+private fun DialogoHora(titulo: String, inicial: String, onCerrar: () -> Unit, onElegir: (String) -> Unit) {
+    val estado = androidx.compose.material3.rememberTimePickerState(
+        initialHour = inicial.substring(0, 2).toIntOrNull() ?: 8,
+        initialMinute = inicial.substring(3, 5).toIntOrNull() ?: 0,
+        is24Hour = false,
+    )
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text(titulo, fontSize = 16.sp) },
+        text = {
+            androidx.compose.material3.TimeInput(
+                state = estado,
+                colors = androidx.compose.material3.TimePickerDefaults.colors(
+                    timeSelectorSelectedContainerColor = Tinta, timeSelectorSelectedContentColor = Color.White,
+                    periodSelectorSelectedContainerColor = Tinta, periodSelectorSelectedContentColor = Color.White,
+                ),
+            )
+        },
+        confirmButton = { TextButton(onClick = { onElegir("%02d:%02d".format(estado.hour, estado.minute)) }) { Text("Aceptar", color = Tinta, fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = onCerrar) { Text("Cancelar", color = Plomo600) } },
+    )
+}

@@ -80,6 +80,10 @@ class SesionesRepository(private val api: TechLinkApi, private val cache: CacheL
     suspend fun calificar(id: Int, estrellas: Int, comentario: String?) =
         llamar { api.calificar(id, CalificarRequest(estrellas, comentario?.takeIf { it.isNotBlank() })) }
     suspend fun pendientesDeCalificar() = llamar { api.pendientesDeCalificar() }
+    suspend fun pendientesDeNotaEstudiante() = llamar { api.pendientesDeNotaEstudiante() }
+    suspend fun calificarEstudiante(id: Int, nota: Int, comentario: String?) {
+        llamar { api.calificarEstudiante(id, com.techlink.tecsup.data.remote.NotaEstudianteRequest(nota, comentario?.takeIf { it.isNotBlank() })) }
+    }
     suspend fun aceptar(id: Int) { llamar { api.aceptarSolicitud(id) } }
     suspend fun rechazar(id: Int) { llamar { api.rechazarSolicitud(id) } }
 }
@@ -156,6 +160,9 @@ class ForoRepository(private val api: TechLinkApi) {
     suspend fun responder(id: Int, contenido: String, padreId: Int?) =
         llamar { api.responder(id, NuevaRespuestaRequest(contenido.trim(), padreId)) }
     suspend fun marcarUtil(id: Int, idRespuesta: Int) = llamar { api.marcarUtil(id, idRespuesta) }
+    suspend fun social(id: Int) = llamar { api.socialDeConsulta(id) }
+    suspend fun reaccionarConsulta(id: Int, reaccion: String) = llamar { api.reaccionarConsulta(id, com.techlink.tecsup.data.remote.ReaccionRequest(reaccion)) }
+    suspend fun reaccionarRespuesta(id: Int, reaccion: String) = llamar { api.reaccionarRespuesta(id, com.techlink.tecsup.data.remote.ReaccionRequest(reaccion)) }
 }
 
 // HU-44: recursos compartidos por el mentor. Los archivos se descargan con el mismo cliente que lleva el token.
@@ -254,12 +261,26 @@ class EstadisticasRepository(private val api: TechLinkApi, private val descargas
 }
 
 // Las conversaciones con LlamaLink se guardan en el celular, una lista por usuario (como en la web, que las guarda en el navegador).
-class ChatsAgenteRepository(private val cache: CacheLocal) {
+class ChatsAgenteRepository(private val cache: CacheLocal, private val api: TechLinkApi) {
     private val serializador = kotlinx.serialization.builtins.ListSerializer(com.techlink.tecsup.data.remote.ChatGuardado.serializer())
 
     suspend fun cargar(usuarioId: Int): List<com.techlink.tecsup.data.remote.ChatGuardado> =
         cache.leer("chats:$usuarioId")?.let { runCatching { ApiFactory.json.decodeFromString(serializador, it) }.getOrNull() }.orEmpty()
 
     suspend fun guardar(usuarioId: Int, lista: List<com.techlink.tecsup.data.remote.ChatGuardado>) =
-        cache.guardar("chats:$usuarioId", ApiFactory.json.encodeToString(serializador, lista.take(30)))
+        cache.guardar("chats:$usuarioId", ApiFactory.json.encodeToString(serializador, lista.take(50)))
+
+    // Servidor: las mismas conversaciones que en la web. Si no hay conexión, se sigue con las guardadas en el celular.
+    suspend fun delServidor(): List<com.techlink.tecsup.data.remote.ChatGuardado>? = runCatching { llamar { api.chatsAgente() } }.getOrNull()
+    suspend fun subir(chat: com.techlink.tecsup.data.remote.ChatGuardado): Boolean = runCatching { llamar { api.guardarChatAgente(chat.id, chat) } }.isSuccess
+    suspend fun borrarEnServidor(id: String): Boolean = runCatching { llamar { api.borrarChatAgente(id) } }.isSuccess
+    suspend fun yaSincronizado(usuarioId: Int) = cache.leer("chatsSync:$usuarioId") == "1"
+    suspend fun marcarSincronizado(usuarioId: Int) = cache.guardar("chatsSync:$usuarioId", "1")
+}
+
+// Perfil de otra persona (desde el foro): ver sus datos y seguirla o dejar de seguirla.
+class UsuariosRepository(private val api: TechLinkApi) {
+    suspend fun perfil(id: Int) = llamar { api.perfilSocial(id) }
+    suspend fun seguir(id: Int) { llamar { api.seguir(id) } }
+    suspend fun dejarDeSeguir(id: Int) { llamar { api.dejarDeSeguir(id) } }
 }

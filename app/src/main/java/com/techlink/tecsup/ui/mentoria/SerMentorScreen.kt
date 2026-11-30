@@ -1,8 +1,37 @@
 package com.techlink.tecsup.ui.mentoria
 
+import com.techlink.tecsup.ui.common.AlLatir
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import com.techlink.tecsup.ui.common.CampoCompacto
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
@@ -76,6 +105,12 @@ class SerMentorViewModel(
         viewModelScope.launch { runCatching { mentores.cursos() }.onSuccess { c -> _estado.update { it.copy(cursos = c) } } }
     }
 
+    fun refrescar() {
+        viewModelScope.launch {
+            runCatching { repo.estado(esMentor) }.onSuccess { p -> _estado.update { it.copy(carga = Carga.Listo(p)) } }
+        }
+    }
+
     fun cargar() {
         _estado.update { it.copy(carga = Carga.Cargando) }
         viewModelScope.launch {
@@ -91,6 +126,7 @@ class SerMentorViewModel(
     fun cambiarComentario(t: String) = _estado.update { it.copy(comentario = t.take(500)) }
     fun elegirComprobante(c: Comprobante) = _estado.update { it.copy(comprobante = c, error = null) }
     fun mostrarError(m: String) = _estado.update { it.copy(error = m) }
+    fun limpiar() = _estado.update { it.copy(elegidos = emptySet(), comprobante = null, comentario = "", error = null) }
 
     fun enviar() {
         val e = _estado.value
@@ -109,7 +145,8 @@ class SerMentorViewModel(
 }
 
 @Composable
-fun SerMentorScreen(viewModel: SerMentorViewModel, esMentor: Boolean) {
+fun SerMentorScreen(viewModel: SerMentorViewModel, esMentor: Boolean, onCancelar: () -> Unit = {}) {
+    AlLatir(viewModel::refrescar)
     val estado by viewModel.estado.collectAsState()
     val contexto = LocalContext.current
 
@@ -164,16 +201,8 @@ fun SerMentorScreen(viewModel: SerMentorViewModel, esMentor: Boolean) {
                 }
 
                 if (p.puedePostular) {
-                    Tarjeta {
-                        Text("Cómo postular", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Text("1. Elige los cursos que dominas.\n2. Adjunta tu comprobante de cursos aprobados (PDF o imagen, máximo 5 MB).\n3. Envía tu postulación.", fontSize = 12.sp, color = Plomo600, modifier = Modifier.padding(top = 6.dp))
-                    }
-                    Tarjeta {
-                        Text("Cursos que dominas", fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            estado.cursos.forEach { cu -> Opcion(cu.nombre, cu.id in estado.elegidos, { viewModel.alternarCurso(cu.id) }) }
-                        }
-                    }
+                    GuiaPostular()
+                    SelectorCursos(estado.cursos, estado.elegidos, viewModel::alternarCurso)
                     Tarjeta {
                         Text("Comprobante", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         val cmp = estado.comprobante
@@ -191,8 +220,109 @@ fun SerMentorScreen(viewModel: SerMentorViewModel, esMentor: Boolean) {
                     }
                     estado.error?.let { Text(it, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
                     BotonNegro(if (estado.enviando) "Enviando..." else "Enviar postulación", viewModel::enviar, habilitado = !estado.enviando)
+                    BotonBorde("Cancelar postulación", { viewModel.limpiar(); onCancelar() }, habilitado = !estado.enviando)
                 } else if (!p.mensaje.isNullOrBlank() && p.estado != "EN_REVISION") {
                     Tarjeta { Text(p.mensaje, fontSize = 13.sp) }
+                }
+            }
+        }
+    }
+}
+
+
+private const val URL_SISTEMA = "https://sis.tecsup.edu.pe/Alumnos/Login"
+
+// La guía "¿Cómo postular?" de la web, en versión corta para el celular: cuatro pasos y un aviso.
+@Composable
+private fun GuiaPostular() {
+    val negrita = SpanStyle(fontWeight = FontWeight.Bold, color = Tinta)
+    Tarjeta {
+        Text("¿Cómo postular?", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, modifier = Modifier.padding(bottom = 10.dp))
+
+        Paso(1, "Entra a tu cuenta de alumno", false, buildAnnotatedString {
+            withLink(LinkAnnotation.Url(URL_SISTEMA, TextLinkStyles(SpanStyle(color = Tinta, textDecoration = TextDecoration.Underline, fontWeight = FontWeight.Medium)))) { append("sis.tecsup.edu.pe") }
+            append(" con tu usuario de Tecsup.")
+        })
+        Paso(2, "Abre «Concentración de calificaciones»", false, buildAnnotatedString {
+            append("En ")
+            withStyle(negrita) { append("Consultas") }
+            append(".")
+        })
+        Paso(3, "Toma la captura o descarga el PDF", false, buildAnnotatedString {
+            append("Del curso que quieres enseñar. Nota final de ")
+            withStyle(negrita) { append("17 o más") }
+            append(".")
+        })
+        Paso(4, "Súbelo y envía", true, buildAnnotatedString {
+            append("Imagen (JPG o PNG) o PDF, y pulsa «Enviar postulación».")
+        })
+
+        // Aviso importante, con la franja ámbar de la web
+        Row(
+            Modifier.fillMaxWidth().padding(top = 10.dp).height(IntrinsicSize.Min).clip(RoundedCornerShape(10.dp)).background(Color(0xFFF5F6FA)),
+        ) {
+            Box(Modifier.width(3.dp).fillMaxHeight().background(Color(0xFFD9A441)))
+            Text(
+                buildAnnotatedString {
+                    withStyle(negrita) { append("Importante: ") }
+                    append("la captura debe mostrar tu nombre, el período y la nota, sin editar.")
+                },
+                fontSize = 11.sp, color = Plomo600, modifier = Modifier.padding(10.dp),
+            )
+        }
+    }
+}
+
+// Un paso numerado, con la línea que lo une al siguiente.
+@Composable
+private fun Paso(numero: Int, titulo: String, ultimo: Boolean, descripcion: AnnotatedString) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        Column(Modifier.fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(24.dp).border(1.5.dp, Tinta, CircleShape), contentAlignment = Alignment.Center) {
+                Text("$numero", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            if (!ultimo) Box(Modifier.width(1.dp).weight(1f).background(Plomo200))
+        }
+        Column(Modifier.padding(start = 10.dp, bottom = if (ultimo) 0.dp else 10.dp)) {
+            Text(titulo, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text(descripcion, fontSize = 11.sp, color = Plomo600, modifier = Modifier.padding(top = 2.dp))
+        }
+    }
+}
+
+
+// Elegir cursos sin ocupar la pantalla: lo elegido arriba como etiquetas, un buscador y una lista corta que se desplaza.
+@Composable
+private fun SelectorCursos(cursos: List<CursoDto>, elegidos: Set<Int>, alternar: (Int) -> Unit) {
+    var buscar by remember { mutableStateOf("") }
+    val visibles = cursos.filter { buscar.isBlank() || it.nombre.contains(buscar.trim(), ignoreCase = true) }
+    Tarjeta {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Cursos que dominas", fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Text(if (elegidos.isEmpty()) "Ninguno" else "${elegidos.size} elegidos", fontSize = 11.sp, color = Plomo600)
+        }
+        if (elegidos.isNotEmpty()) {
+            FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                cursos.filter { it.id in elegidos }.forEach { cu -> Opcion(cu.nombre + "  ✕", true, { alternar(cu.id) }) }
+            }
+        }
+        CampoCompacto(buscar, { buscar = it }, "Buscar curso", Modifier.padding(top = 10.dp))
+        Column(
+            Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(max = 190.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, Plomo200, RoundedCornerShape(12.dp))
+                .verticalScroll(rememberScrollState()),
+        ) {
+            if (visibles.isEmpty()) Text("Ningún curso coincide.", fontSize = 12.sp, color = Plomo600, modifier = Modifier.padding(12.dp))
+            visibles.forEach { cu ->
+                val marcado = cu.id in elegidos
+                Row(
+                    Modifier.fillMaxWidth().clickable { alternar(cu.id) }.padding(horizontal = 10.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.Checkbox(
+                        checked = marcado, onCheckedChange = { alternar(cu.id) },
+                        colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = Tinta),
+                    )
+                    Text(cu.nombre, fontSize = 12.sp, fontWeight = if (marcado) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(start = 2.dp))
                 }
             }
         }

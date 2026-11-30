@@ -1,5 +1,6 @@
 package com.techlink.tecsup.ui.home
 
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,11 +13,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -137,7 +140,8 @@ fun PanelLateral(
     onCerrarSesion: () -> Unit,
 ) {
     val esMentor = usuario.rol == "MENTOR"
-    ModalDrawerSheet(drawerContainerColor = Color.White, modifier = Modifier.fillMaxWidth(0.84f)) {
+    ModalDrawerSheet(drawerContainerColor = Color.White, modifier = Modifier.width(264.dp)) {
+      Column(Modifier.fillMaxSize().then(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()))) {
         // Cabecera oscura con la foto, igual que en el portal de la web
         Box(Modifier.fillMaxWidth().background(Tinta).padding(horizontal = 20.dp, vertical = 28.dp)) {
             Column {
@@ -182,5 +186,32 @@ fun PanelLateral(
             modifier = Modifier.padding(horizontal = 12.dp),
             colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color.Transparent, unselectedIconColor = Plomo600, unselectedTextColor = Tinta),
         )
+        Spacer(Modifier.height(16.dp))
+      }
+    }
+}
+
+
+/** Con el celular de lado la barra de abajo se come media pantalla: sus secciones pasan a un riel vertical a la izquierda. */
+@Composable
+fun RielLateral(secciones: List<Seccion>, activa: Seccion?, onElegir: (Seccion) -> Unit) {
+    Column(
+        Modifier.fillMaxHeight().width(76.dp).padding(start = 8.dp, top = 4.dp, bottom = 8.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())
+            .background(Color.White, RoundedCornerShape(26.dp)).padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+    ) {
+        secciones.forEach { s ->
+            val elegida = s == activa
+            Column(
+                Modifier.fillMaxWidth().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onElegir(s) }.padding(vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.size(32.dp).background(if (elegida) Tinta else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(s.icono, contentDescription = s.titulo, tint = if (elegida) Color.White else Plomo400, modifier = Modifier.size(19.dp))
+                }
+                Text(s.titulo, fontSize = 9.sp, fontWeight = if (elegida) FontWeight.ExtraBold else FontWeight.Normal, color = if (elegida) Tinta else Plomo600, maxLines = 1)
+            }
+        }
     }
 }
