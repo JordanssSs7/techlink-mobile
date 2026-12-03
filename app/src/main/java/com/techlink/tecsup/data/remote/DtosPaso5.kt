@@ -104,6 +104,16 @@ data class ConstanciaDto(
     val puedeDescargar: Boolean = false,
     val horasMinimas: Double = 0.0,
     val cursoPrincipal: String? = null,
+    val emitidaEn: String? = null,
+)
+
+// La constancia de otro mentor, tal como la ven los demás en su perfil (solo si ya fue emitida).
+@Serializable
+data class ConstanciaPublicaDto(
+    val emitida: Boolean = false,
+    val horas: Double = 0.0,
+    val fechaEmision: String? = null,
+    val cursoPrincipal: String? = null,
 )
 
 // ---------- Perfil de otra persona (se abre desde el foro) ----------

@@ -226,6 +226,10 @@ interface TechLinkApi {
     @GET("api/mentor/constancia")
     suspend fun constancia(): ConstanciaDto
 
+    // HU-27: la constancia de un mentor para mostrarla en su perfil (cualquier usuario con sesión).
+    @GET("api/mentores/{id}/constancia")
+    suspend fun constanciaDeMentor(@Path("id") idMentor: Int): ConstanciaPublicaDto
+
     // HU-44: recursos que comparte el mentor en una sesión
     @GET("api/sesiones/{id}/recursos")
     suspend fun recursos(@Path("id") idSesion: Int): List<RecursoDto>
