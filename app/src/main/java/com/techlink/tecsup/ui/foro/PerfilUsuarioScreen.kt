@@ -137,6 +137,8 @@ fun PerfilUsuarioScreen(viewModel: PerfilUsuarioViewModel, onVolver: () -> Unit)
                         Text(p.descripcion, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                     }
                 }
+                // HU-27: si es mentor y ya tiene su constancia emitida, se muestra (se puede ver completa, no descargar).
+                if (esMentor && p.idMentor != null) com.techlink.tecsup.ui.common.ConstanciaPerfil(idMentor = p.idMentor)
                 if (p.intereses.isNotEmpty()) {
                     Tarjeta {
                         Text("Intereses", fontWeight = FontWeight.Bold, fontSize = 13.sp)

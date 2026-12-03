@@ -258,6 +258,12 @@ class EstadisticasRepository(private val api: TechLinkApi, private val descargas
     suspend fun estadisticas(meses: Int) = llamar { api.estadisticas(meses) }
     suspend fun constancia() = llamar { api.constancia() }
     suspend fun descargarConstancia() = descargas.descargarRuta("api/mentor/constancia/pdf?descargar=true", "constancia-techlink.pdf")
+
+    // HU-27: para VER la constancia dentro de la app (la propia o la de otro mentor). La de otro mentor solo se puede ver:
+    // el servidor la entrega siempre "en pantalla" y la app la muestra en su propio visor, sin opción de guardarla.
+    suspend fun constanciaDeMentor(idMentor: Int) = llamar { api.constanciaDeMentor(idMentor) }
+    suspend fun verConstanciaPropia() = descargas.descargarRuta("api/mentor/constancia/pdf", "constancia-vista.pdf")
+    suspend fun verConstanciaDeMentor(idMentor: Int) = descargas.descargarRuta("api/mentores/$idMentor/constancia/pdf", "constancia-mentor-$idMentor.pdf")
 }
 
 // Las conversaciones con LlamaLink se guardan en el celular, una lista por usuario (como en la web, que las guarda en el navegador).

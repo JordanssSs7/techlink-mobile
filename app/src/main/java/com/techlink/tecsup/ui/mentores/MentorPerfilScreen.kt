@@ -72,6 +72,9 @@ fun MentorPerfilScreen(viewModel: MentorPerfilViewModel, onVolver: () -> Unit, o
                 val presentacion = m.descripcion?.takeIf { it.isNotBlank() } ?: m.biografia?.takeIf { it.isNotBlank() }
                 if (presentacion != null) Tarjeta { Text(presentacion, fontSize = 13.sp) }
 
+                // HU-27: su constancia, si ya fue emitida (se puede ver completa, no descargar).
+                com.techlink.tecsup.ui.common.ConstanciaPerfil(idMentor = m.idMentor)
+
                 if (m.insignias.isNotEmpty()) {
                     Tarjeta {
                         Text("Insignias", fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))

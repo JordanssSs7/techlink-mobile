@@ -98,6 +98,9 @@ fun PerfilScreen(viewModel: PerfilViewModel, onCerrarSesion: () -> Unit) {
                     }
                 }
 
+                // HU-27: el mentor ve su constancia emitida, la abre completa y la puede descargar.
+                if (perfil.rol == "MENTOR") com.techlink.tecsup.ui.common.ConstanciaPerfil(propia = true)
+
                 Tarjeta {
                     Text("Descripción", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     OutlinedTextField(
